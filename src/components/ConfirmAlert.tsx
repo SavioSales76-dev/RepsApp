@@ -1,6 +1,7 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { useEffect } from 'react';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, motion, radius } from '@/theme';
 
@@ -24,21 +25,50 @@ type Props = {
  * Alerta centralizado (Figma 30:737). Raio 44, padding 20 → botões com raio 24.
  * O Modal fecha com o botão voltar do Android.
  */
-export function ConfirmAlert({ visible, title, message, primaryLabel, secondaryLabel, onPrimary, onSecondary, onDismiss }: Props) {
-  // Entrada: de 0.95 com opacidade, ease-out em 240 ms. Animação própria em vez de Keyframe,
-  // que no web às vezes não injeta o @keyframes e deixa o card invisível.
+export function ConfirmAlert({
+  visible,
+  title,
+  message,
+  primaryLabel,
+  secondaryLabel,
+  onPrimary,
+  onSecondary,
+  onDismiss,
+}: Props) {
+  // Entrada: de 0.95 com opacidade, ease-out em 240 ms. Saída mais rápida (160 ms), e o Modal
+  // só desmonta quando ela termina. Com "reduzir movimento", só o fade.
+  const reduceMotion = useReducedMotion();
+  const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
+
+  // Abrir monta na hora; fechar espera a saída terminar.
+  if (visible && !mounted) setMounted(true);
+
   useEffect(() => {
-    progress.value = visible ? withTiming(1, { duration: 240, easing: motion.easeOut }) : 0;
+    if (visible) {
+      progress.value = withTiming(1, { duration: 240, easing: motion.easeOut });
+    } else {
+      progress.value = withTiming(0, { duration: motion.exitMs, easing: motion.easeOut }, (finished) => {
+        if (finished) scheduleOnRN(setMounted, false);
+      });
+    }
   }, [visible, progress]);
+
+  const dimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const cardStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ scale: 0.95 + 0.05 * progress.value }],
+    transform: [{ scale: reduceMotion ? 1 : 0.95 + 0.05 * progress.value }],
   }));
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onDismiss}>
-      <Animated.View entering={FadeIn.duration(200)} style={styles.dim}>
+    <Modal
+      visible={mounted}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onDismiss}>
+      <Animated.View style={[styles.dim, dimStyle]} pointerEvents={visible ? 'auto' : 'none'}>
         <Pressable accessibilityLabel="Fechar" onPress={onDismiss} style={StyleSheet.absoluteFill} />
         <Animated.View style={[styles.card, cardStyle]} accessibilityViewIsModal>
           <View style={styles.text}>

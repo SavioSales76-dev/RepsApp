@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { colors, radius } from '@/theme';
+import { colors, motion, radius } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -15,6 +17,20 @@ type Props = {
 /** Card de métrica diária. Barra em bg/inverse: o laranja fica reservado ao treino. */
 export function MetricCard({ label, value, detail, progress }: Props) {
   const clamped = Math.min(1, Math.max(0, progress));
+
+  // A barra desliza quando o valor muda (registrou uma refeição); ao abrir, já está no lugar.
+  // Desloca uma barra inteira em vez de escalar, para as pontas arredondadas não distorcerem.
+  const trackWidth = useSharedValue(0);
+  const fill = useSharedValue(clamped);
+  useEffect(() => {
+    fill.value = withSpring(clamped, motion.spring);
+  }, [clamped, fill]);
+  const fillStyle = useAnimatedStyle(() => ({
+    // Até medir o trilho, a barra cheia apareceria por um quadro.
+    opacity: trackWidth.value > 0 ? 1 : 0,
+    transform: [{ translateX: -(1 - fill.value) * trackWidth.value }],
+  }));
+
   return (
     <View
       style={styles.root}
@@ -32,8 +48,12 @@ export function MetricCard({ label, value, detail, progress }: Props) {
           {detail}
         </AppText>
       </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${clamped * 100}%` }]} />
+      <View
+        style={styles.track}
+        onLayout={(e) => {
+          trackWidth.value = e.nativeEvent.layout.width;
+        }}>
+        <Animated.View style={[styles.fill, fillStyle]} />
       </View>
     </View>
   );
@@ -58,6 +78,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg.page,
   },
   fill: {
+    width: '100%',
     height: 6,
     borderRadius: radius.full,
     backgroundColor: colors.bg.inverse,

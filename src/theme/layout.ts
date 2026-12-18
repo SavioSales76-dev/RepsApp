@@ -34,6 +34,16 @@ export const motion = {
   pressScale: 0.97,
   pressInMs: 100,
   pressOutMs: 160,
+  /** Entradas de conteúdo (saída sempre mais rápida). */
+  enterMs: 260,
+  exitMs: 160,
+  /** Distância curta das entradas: o elemento "assenta", não viaja. */
+  enterOffset: 8,
+  /**
+   * Mola sem quique (amortecimento crítico: 2·√stiffness) para o que se move na tela:
+   * indicador de aba, barras de progresso.
+   */
+  spring: { damping: 40, stiffness: 400, mass: 1 },
 } as const;
 
 export const shadow = {

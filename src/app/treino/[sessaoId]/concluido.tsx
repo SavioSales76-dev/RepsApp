@@ -3,24 +3,25 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Check, Trophy, X } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { Keyframe } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
 import { ButtonPrimary } from '@/components/ButtonPrimary';
 import { IconButton } from '@/components/IconButton';
+import { Reveal } from '@/components/Reveal';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { formatDayShort, formatInteger, formatMinutes } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
 import { sessionSummary, useSession } from '@/db/queries';
-import { colors, motion, radius, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 
 const BOTTOM_CLEARANCE = 56 + 16 + 40;
 
-const badgeEnter = new Keyframe({
-  0: { opacity: 0, transform: [{ scale: 0.95 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: motion.easeOut },
-}).duration(280);
+/**
+ * Coreografia da entrada (tela rara: cabe recompensa). Selo → título → números → recorde,
+ * com intervalos curtos e desiguais; tudo assentado em menos de meio segundo.
+ */
+const enterDelay = { badge: 0, title: 70, stats: 130, statsRow2: 175, record: 240 };
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -63,50 +64,52 @@ export default function TreinoConcluido() {
           <IconButton icon={X} accessibilityLabel="Fechar" onPress={backHome} />
         </View>
 
-        <Animated.View entering={badgeEnter} style={styles.badge}>
+        <Reveal from="scale" delay={enterDelay.badge} style={styles.badge}>
           <Check size={44} strokeWidth={2.5} color={colors.text.onAccent} />
-        </Animated.View>
+        </Reveal>
 
-        <View style={styles.title}>
+        <Reveal delay={enterDelay.title} style={styles.title}>
           <AppText variant="h1" style={styles.center} accessibilityRole="header">
             {'Treino\nconcluído'}
           </AppText>
           <AppText variant="body" color={colors.text.secondary} style={styles.center}>
             {state.planName} · {formatDayShort(finishedAt)}
           </AppText>
-        </View>
+        </Reveal>
 
         <View style={styles.stats}>
-          <View style={styles.statsRow}>
+          <Reveal delay={enterDelay.stats} style={styles.statsRow}>
             <Stat label="Duração" value={formatMinutes(summary.durationMs)} />
             <Stat label="Séries" value={`${summary.done}/${summary.total}`} />
-          </View>
-          <View style={styles.statsRow}>
+          </Reveal>
+          <Reveal delay={enterDelay.statsRow2} style={styles.statsRow}>
             <Stat label="Volume" value={`${formatInteger(summary.volumeKg)} kg`} />
             <Stat label="Exercícios" value={String(summary.exercisesDone)} />
-          </View>
+          </Reveal>
         </View>
 
         {summary.record && (
-          <View
-            style={styles.record}
-            accessible
-            accessibilityLabel={`Novo recorde: ${summary.record.exercise}, ${weight.format(summary.record.weightKg)}, ${weight.delta(summary.record.deltaKg)}`}>
-            <View style={styles.trophy}>
-              <Trophy size={22} strokeWidth={2} color={colors.text.onAccent} />
-            </View>
-            <View style={styles.recordText}>
-              <AppText variant="small" color={colors.text.onInverseSecondary}>
-                Novo recorde
+          <Reveal delay={enterDelay.record} style={styles.recordWrap}>
+            <View
+              style={styles.record}
+              accessible
+              accessibilityLabel={`Novo recorde: ${summary.record.exercise}, ${weight.format(summary.record.weightKg)}, ${weight.delta(summary.record.deltaKg)}`}>
+              <View style={styles.trophy}>
+                <Trophy size={22} strokeWidth={2} color={colors.text.onAccent} />
+              </View>
+              <View style={styles.recordText}>
+                <AppText variant="small" color={colors.text.onInverseSecondary}>
+                  Novo recorde
+                </AppText>
+                <AppText variant="h3" color={colors.text.onInverse} numberOfLines={1}>
+                  {summary.record.exercise} · {weight.format(summary.record.weightKg)}
+                </AppText>
+              </View>
+              <AppText variant="label" color={colors.accent.default} tabular>
+                {weight.delta(summary.record.deltaKg)}
               </AppText>
-              <AppText variant="h3" color={colors.text.onInverse} numberOfLines={1}>
-                {summary.record.exercise} · {weight.format(summary.record.weightKg)}
-              </AppText>
             </View>
-            <AppText variant="label" color={colors.accent.default} tabular>
-              {weight.delta(summary.record.deltaKg)}
-            </AppText>
-          </View>
+          </Reveal>
         )}
       </ScrollView>
 
@@ -148,6 +151,9 @@ const styles = StyleSheet.create({
   },
   center: {
     textAlign: 'center',
+  },
+  recordWrap: {
+    alignSelf: 'stretch',
   },
   stats: {
     alignSelf: 'stretch',

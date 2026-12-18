@@ -146,7 +146,11 @@ export default function Ficha() {
       <ConfirmAlert
         visible={confirmSwitch}
         title="Trocar de treino?"
-        message={`${session?.planName} está em andamento. As ${session?.logs.length} séries feitas ficam salvas e ele é encerrado.`}
+        message={`${session?.planName} está em andamento. ${
+          session?.logs.length === 1
+            ? 'A série feita fica salva'
+            : `As ${session?.logs.length} séries feitas ficam salvas`
+        } e ele é encerrado.`}
         primaryLabel="Começar este treino"
         secondaryLabel="Cancelar"
         onPrimary={() => {

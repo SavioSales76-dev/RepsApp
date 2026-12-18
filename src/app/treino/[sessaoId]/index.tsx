@@ -10,6 +10,7 @@ import { ButtonPrimary } from '@/components/ButtonPrimary';
 import { ConfirmAlert } from '@/components/ConfirmAlert';
 import { IconButton } from '@/components/IconButton';
 import { RestTimerBar } from '@/components/RestTimerBar';
+import { Reveal } from '@/components/Reveal';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { SetProgress } from '@/components/SetProgress';
 import { SetsCard, type SetRowData } from '@/components/SetsCard';
@@ -42,10 +43,16 @@ export default function TreinoRegistrando() {
   const now = useNow(250);
   const resting = restEndsAt != null && restEndsAt > now;
 
-  // O descanso acaba sozinho quando o horário de término passa.
+  // O descanso acaba sozinho quando o horário de término passa. Haptic leve só se acabou agora
+  // (não ao reabrir o app bem depois do fim, nem ao tocar em "Pular").
   useEffect(() => {
-    if (restEndsAt != null && restEndsAt <= now) skipRest(sessionId);
+    if (restEndsAt == null || restEndsAt > now) return;
+    if (now - restEndsAt < 1500) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    skipRest(sessionId);
   }, [restEndsAt, now, sessionId]);
+
+  // O exercício em que a tela abriu já aparece no lugar; os seguintes entram com transição.
+  const [openedOnExercise] = useState(() => pos?.exerciseIndex ?? 0);
 
   // Botão voltar do Android: pede confirmação em vez de sair.
   useFocusEffect(
@@ -130,7 +137,7 @@ export default function TreinoRegistrando() {
           <SetProgress done={logs.length} total={total} surface="light" />
         </View>
 
-        <View style={styles.exercise}>
+        <Reveal key={exercise.id} animate={pos.exerciseIndex !== openedOnExercise} style={styles.exercise}>
           <AppText variant="h1" numberOfLines={2}>
             {exercise.name}
           </AppText>
@@ -138,7 +145,7 @@ export default function TreinoRegistrando() {
             {exercise.sets} séries × {exercise.reps}
             {exercise.lastWeightKg != null && ` · última vez ${weight.format(exercise.lastWeightKg)}`}
           </AppText>
-        </View>
+        </Reveal>
 
         <View style={styles.setCard}>
           <View style={styles.setHeader}>
@@ -201,7 +208,11 @@ export default function TreinoRegistrando() {
       <ConfirmAlert
         visible={confirmExit}
         title="Sair do treino?"
-        message={`Suas ${logs.length} séries ficam salvas. Você pode continuar depois pela tela Hoje.`}
+        message={
+          logs.length === 0
+            ? 'Você pode começar depois pela tela Hoje.'
+            : `${logs.length === 1 ? 'A série feita fica salva' : `As ${logs.length} séries feitas ficam salvas`}. Você pode continuar depois pela tela Hoje.`
+        }
         primaryLabel="Continuar treino"
         secondaryLabel="Sair do treino"
         onPrimary={() => setConfirmExit(false)}

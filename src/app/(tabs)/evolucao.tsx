@@ -1,8 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { Check } from 'lucide-react-native';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
@@ -12,7 +12,7 @@ import { proteinWeek, records, volumeView, type Period } from '@/lib/evolution';
 import { formatDayLong, formatDecimal, formatInteger, formatPercentDelta, formatRelativeDay } from '@/lib/format';
 import { useNow } from '@/lib/useNow';
 import { toUnit, useWeight } from '@/lib/weight';
-import { colors, radius, space } from '@/theme';
+import { colors, motion, radius, space } from '@/theme';
 
 /** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
 const TAB_BAR_CLEARANCE = 64 + 16 + 60;
@@ -25,6 +25,80 @@ const periods: { id: Period; label: string; volumeLabel: string }[] = [
   { id: 'mes', label: 'Mês', volumeLabel: 'Volume das últimas 4 semanas' },
   { id: 'tres-meses', label: '3 meses', volumeLabel: 'Volume dos últimos 3 meses' },
 ];
+
+/** Largura útil do seletor, descontado o padding de 4 dos dois lados. */
+const SEGMENTED_PADDING = 4;
+
+/**
+ * Seletor de período. A pílula preta desliza até a opção nova (mola sem quique). Os rótulos
+ * brancos são uma cópia recortada pela própria pílula: a cor troca exatamente onde ela passa,
+ * sem texto branco sobre branco no meio do caminho.
+ */
+function Segmented({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+  const index = periods.findIndex((p) => p.id === value);
+  const width = useSharedValue(0);
+  const position = useSharedValue(index);
+
+  useEffect(() => {
+    position.value = withSpring(index, motion.spring);
+  }, [index, position]);
+
+  const pillStyle = useAnimatedStyle(() => {
+    const segment = (width.value - SEGMENTED_PADDING * 2) / periods.length;
+    return {
+      opacity: width.value > 0 ? 1 : 0,
+      width: segment,
+      transform: [{ translateX: position.value * segment }],
+    };
+  });
+  // Contra-desloca a cópia branca para os rótulos ficarem parados enquanto a pílula anda.
+  const whiteLabelsStyle = useAnimatedStyle(() => {
+    const segment = (width.value - SEGMENTED_PADDING * 2) / periods.length;
+    return { width: width.value - SEGMENTED_PADDING * 2, transform: [{ translateX: -position.value * segment }] };
+  });
+
+  const labels = (color: string) =>
+    periods.map((p) => (
+      <View key={p.id} style={styles.segment}>
+        <AppText variant="label" color={color}>
+          {p.label}
+        </AppText>
+      </View>
+    ));
+
+  return (
+    <View
+      style={styles.segmented}
+      accessibilityRole="tablist"
+      onLayout={(e) => {
+        width.value = e.nativeEvent.layout.width;
+      }}>
+      {/* Camadas só visuais: o leitor de tela lê as abas de toque abaixo. */}
+      <View pointerEvents="none" aria-hidden style={styles.segmentRow}>
+        {labels(colors.text.secondary)}
+      </View>
+      <Animated.View pointerEvents="none" aria-hidden style={[styles.pill, pillStyle]}>
+        <Animated.View style={[styles.segmentRow, whiteLabelsStyle]}>{labels(colors.text.onInverse)}</Animated.View>
+      </Animated.View>
+      <View style={[StyleSheet.absoluteFill, styles.segmentHits]}>
+        {periods.map((p, i) => (
+          <PressableScale
+            key={p.id}
+            accessibilityRole="tab"
+            accessibilityLabel={p.label}
+            accessibilityState={{ selected: i === index }}
+            onPress={() => {
+              if (i === index) return;
+              Haptics.selectionAsync();
+              onChange(p.id);
+            }}
+            style={styles.segment}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export default function Evolucao() {
   const insets = useSafeAreaInsets();
@@ -67,27 +141,7 @@ export default function Evolucao() {
         </AppText>
       </View>
 
-      <View style={styles.segmented} accessibilityRole="tablist">
-        {periods.map((p) => {
-          const active = p.id === period;
-          return (
-            <PressableScale
-              key={p.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => {
-                if (active) return;
-                Haptics.selectionAsync();
-                setPeriod(p.id);
-              }}
-              style={[styles.segment, active && styles.segmentActive]}>
-              <AppText variant="label" color={active ? colors.text.onInverse : colors.text.secondary}>
-                {p.label}
-              </AppText>
-            </PressableScale>
-          );
-        })}
-      </View>
+      <Segmented value={period} onChange={setPeriod} />
 
       <View style={[styles.card, styles.volume]}>
         <View style={styles.volumeHeader}>
@@ -231,10 +285,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   segmented: {
-    flexDirection: 'row',
-    padding: 4,
+    padding: SEGMENTED_PADDING,
     borderRadius: radius.full,
     backgroundColor: colors.bg.card,
+  },
+  segmentRow: {
+    flexDirection: 'row',
   },
   segment: {
     flex: 1,
@@ -243,8 +299,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.full,
   },
-  segmentActive: {
+  pill: {
+    position: 'absolute',
+    top: SEGMENTED_PADDING,
+    left: SEGMENTED_PADDING,
+    height: 36,
+    overflow: 'hidden',
+    borderRadius: radius.full,
     backgroundColor: colors.bg.inverse,
+  },
+  segmentHits: {
+    flexDirection: 'row',
+    padding: SEGMENTED_PADDING,
   },
   card: {
     borderRadius: radius.card,

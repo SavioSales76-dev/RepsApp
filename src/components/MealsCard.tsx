@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { formatInteger, formatTime } from '@/lib/format';
@@ -7,6 +7,7 @@ import { colors, radius, space } from '@/theme';
 
 import { AppText } from './AppText';
 import { MealRow } from './MealRow';
+import { Reveal } from './Reveal';
 
 type Props = {
   title: string;
@@ -15,8 +16,13 @@ type Props = {
   meals: Meal[];
 };
 
-/** Card com a lista de refeições de um dia, separadores a partir do texto. */
+/**
+ * Card com a lista de refeições de um dia, separadores a partir do texto.
+ * As refeições que já estavam ao abrir aparecem paradas; as registradas depois entram com
+ * transição. Para trocar de dia, remonte o card (`key`).
+ */
 export function MealsCard({ title, accessory, meals }: Props) {
+  const [initialIds] = useState(() => new Set(meals.map((m) => m.id)));
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -32,7 +38,7 @@ export function MealsCard({ title, accessory, meals }: Props) {
 
       {meals.map((meal, i) => {
         return (
-          <Fragment key={meal.id}>
+          <Reveal key={meal.id} animate={!initialIds.has(meal.id)} style={styles.item}>
             {i > 0 && (
               <View style={styles.separator}>
                 <View style={styles.separatorLine} />
@@ -43,7 +49,7 @@ export function MealsCard({ title, accessory, meals }: Props) {
               detail={formatTime(new Date(meal.eatenAt))}
               kcalLabel={`${formatInteger(meal.kcal)} kcal`}
             />
-          </Fragment>
+          </Reveal>
         );
       })}
     </View>
@@ -61,6 +67,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  item: {
+    gap: 12,
   },
   separator: {
     paddingLeft: 56,

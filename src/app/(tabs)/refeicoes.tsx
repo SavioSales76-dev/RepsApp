@@ -144,6 +144,7 @@ export default function Refeicoes() {
       </View>
 
       <MealsCard
+        key={selected.toDateString()}
         title={isToday ? 'Hoje' : formatDayLong(selected).split(',')[0]}
         accessory={
           dayMeals.length > 0 && (
