@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import { usePlansStore, type WorkoutPlan } from './plansStore';
+
 /**
  * Sessão de treino em memória, com os dados do Figma.
  * Provisório: quando o banco entrar (passo 4), as séries passam a ser gravadas em set_logs
@@ -31,6 +33,7 @@ type Draft = { weightKg: number; reps: number };
 
 type WorkoutState = {
   sessionId: string;
+  planId: string;
   planName: string;
   exercises: WorkoutExercise[];
   logs: SetLog[];
@@ -43,33 +46,49 @@ type WorkoutState = {
   adjustReps: (delta: number) => void;
   logSet: () => 'rest' | 'finished';
   skipRest: () => void;
+  /** Começa uma sessão nova da ficha. A anterior é encerrada com as séries feitas. */
+  startPlan: (plan: WorkoutPlan) => string;
 };
 
 const WEIGHT_STEP_KG = 2.5;
 
-const exercises: WorkoutExercise[] = [
-  { id: 'supino-reto', name: 'Supino reto', sets: 4, reps: 10, weightKg: 62.5, restSeconds: 90, lastWeightKg: 60, bestWeightKg: 60 },
-  { id: 'crucifixo-inclinado', name: 'Crucifixo inclinado', sets: 4, reps: 12, weightKg: 16, restSeconds: 90, lastWeightKg: 16, bestWeightKg: 18 },
-  { id: 'triceps-corda', name: 'Tríceps corda', sets: 4, reps: 12, weightKg: 25, restSeconds: 90, lastWeightKg: 25, bestWeightKg: 27.5 },
-  { id: 'triceps-testa', name: 'Tríceps testa', sets: 3, reps: 12, weightKg: 20, restSeconds: 90, lastWeightKg: 17.5, bestWeightKg: 22.5 },
-];
+/** Histórico de cargas (última vez e recorde) por exercício do catálogo. Sai com o banco. */
+const history: Record<string, { last: number; best: number }> = {
+  'supino-reto': { last: 60, best: 60 },
+  'crucifixo-inclinado': { last: 16, best: 18 },
+  'triceps-corda': { last: 25, best: 27.5 },
+  'triceps-testa': { last: 17.5, best: 22.5 },
+};
 
-/** Igual ao Figma: 12 de 15 séries feitas, treino rodando há 32:10. */
+function sessionExercises(plan: WorkoutPlan): WorkoutExercise[] {
+  return plan.exercises.map((e) => ({
+    ...e,
+    lastWeightKg: history[e.id]?.last ?? null,
+    bestWeightKg: history[e.id]?.best ?? null,
+  }));
+}
+
+/** Igual ao Figma: ficha A com 12 de 15 séries feitas, treino rodando há 32:10. */
 function initialState() {
+  const plan = usePlansStore.getState().plans[0];
+  const exercises = sessionExercises(plan);
   const now = Date.now();
   const startedAt = now - (32 * 60 + 10) * 1000;
   const logs: SetLog[] = [];
   let t = startedAt;
   for (const ex of exercises.slice(0, 3)) {
+    // No supino a carga subiu para 62,5 kg: é o recorde da tela de concluído.
+    const weightKg = ex.id === 'supino-reto' ? 62.5 : ex.weightKg;
     for (let i = 0; i < ex.sets; i++) {
       t += 2.5 * 60 * 1000;
-      logs.push({ exerciseId: ex.id, setIndex: i, weightKg: ex.weightKg, reps: ex.reps, loggedAt: t });
+      logs.push({ exerciseId: ex.id, setIndex: i, weightKg, reps: ex.reps, loggedAt: t });
     }
   }
   const current = exercises[3];
   return {
     sessionId: '1',
-    planName: 'Peito e tríceps',
+    planId: plan.id,
+    planName: plan.name,
     exercises,
     logs,
     startedAt,
@@ -125,6 +144,23 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   },
 
   skipRest: () => set({ restEndsAt: null }),
+
+  startPlan: (plan) => {
+    const exercises = sessionExercises(plan);
+    const sessionId = String(Number(get().sessionId) + 1);
+    set({
+      sessionId,
+      planId: plan.id,
+      planName: plan.name,
+      exercises,
+      logs: [],
+      startedAt: Date.now(),
+      finishedAt: null,
+      restEndsAt: null,
+      draft: { weightKg: exercises[0]?.weightKg ?? 0, reps: exercises[0]?.reps ?? 1 },
+    });
+    return sessionId;
+  },
 }));
 
 /** Totais derivados da sessão (não são guardados). */

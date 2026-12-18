@@ -19,6 +19,8 @@ export const typography = {
   number24Bold: { ...base, fontFamily: fontFamily.unboundedBold, fontSize: 24, lineHeight: 29, letterSpacing: tracking(-2, 24) },
   /** Números grandes do card da série (métrica do H1). */
   number40Black: { ...base, fontFamily: fontFamily.unboundedBlack, fontSize: 40, lineHeight: 44, letterSpacing: tracking(-3, 40) },
+  /** Letra da ficha no selo de 44 (métrica do H3). */
+  letter17Black: { ...base, fontFamily: fontFamily.unboundedBlack, fontSize: 17, lineHeight: 22, letterSpacing: tracking(-1.5, 17) },
   number24Black: { ...base, fontFamily: fontFamily.unboundedBlack, fontSize: 24, lineHeight: 29, letterSpacing: tracking(-2, 24) },
 } satisfies Record<string, TextStyle>;
 

@@ -72,3 +72,47 @@ export function formatMinutes(ms: number) {
 export function formatKgDelta(value: number) {
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatKg(Math.abs(value))}`;
 }
+
+const weekdaysShort = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const weekdayInitials = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+
+/** "Q" (inicial do dia da semana) */
+export function weekdayInitial(date: Date) {
+  return weekdayInitials[date.getDay()];
+}
+
+/** "Seg e Qui", "Seg, Qua e Sex" (0 = domingo; semana começando na segunda) */
+export function formatWeekdays(days: number[]) {
+  const names = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => weekdaysShort[d]);
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+}
+
+const startOfDay = (d: Date | number) => {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x.getTime();
+};
+
+/** "hoje", "ontem", "última terça", "último sábado", "há 12 dias" ou "nunca feita" */
+export function formatLastDone(at: number | null, now = Date.now()) {
+  if (at == null) return 'nunca feita';
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  if (days <= 0) return 'hoje';
+  if (days === 1) return 'ontem';
+  if (days < 7) {
+    const day = new Date(at).getDay();
+    return `${day === 0 || day === 6 ? 'último' : 'última'} ${weekdaysLower[day]}`;
+  }
+  return `há ${days} dias`;
+}
+
+/** "1:30" para descanso em segundos */
+export function formatRest(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
+}
+
+/** "4 exercícios", "1 exercício" */
+export function plural(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`;
+}

@@ -1,5 +1,182 @@
-import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
+import { router } from 'expo-router';
+import { ArrowRight, Plus } from 'lucide-react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AppText } from '@/components/AppText';
+import { ButtonPrimary } from '@/components/ButtonPrimary';
+import { IconButton } from '@/components/IconButton';
+import { PressableScale } from '@/components/PressableScale';
+import { WorkoutPlanCard } from '@/components/WorkoutPlanCard';
+import { formatKg, formatLastDone, plural } from '@/lib/format';
+import { mockHome } from '@/lib/mockHome';
+import { rotationAfter, usePlansStore } from '@/stores/plansStore';
+import { useWorkoutStore } from '@/stores/workoutStore';
+import { colors, radius, space } from '@/theme';
+
+/** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
+const TAB_BAR_CLEARANCE = 64 + 16 + 60;
 
 export default function Treinos() {
-  return <ScreenPlaceholder title="Treinos" frame="21:172" />;
+  const insets = useSafeAreaInsets();
+  const plans = usePlansStore((s) => s.plans);
+  const createPlan = usePlansStore((s) => s.createPlan);
+  const session = useWorkoutStore();
+
+  // Treino de hoje: a sessão atual (em andamento ou concluída hoje).
+  const today = plans.find((p) => p.id === session.planId) ?? plans[0];
+  const next = today ? rotationAfter(plans, today.id) : [];
+  const total = session.exercises.reduce((n, e) => n + e.sets, 0);
+  const finished = session.finishedAt != null;
+
+  const openPlan = (id: string) => router.push({ pathname: '/ficha/[id]', params: { id } });
+  const openSession = () =>
+    router.push({
+      pathname: finished ? '/treino/[sessaoId]/concluido' : '/treino/[sessaoId]',
+      params: { sessaoId: session.sessionId },
+    });
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + 8, paddingBottom: insets.bottom + TAB_BAR_CLEARANCE },
+      ]}
+      showsVerticalScrollIndicator={false}>
+      <View style={styles.header}>
+        <View style={styles.title}>
+          <AppText variant="small" color={colors.text.secondary}>
+            {plural(plans.length, 'ficha', 'fichas')} · {mockHome.goals.weeklyWorkouts}× por semana
+          </AppText>
+          <AppText variant="h1">Treinos</AppText>
+        </View>
+        <IconButton icon={Plus} accessibilityLabel="Nova ficha" onPress={() => openPlan(createPlan())} />
+      </View>
+
+      {today && (
+        <View style={styles.hero}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`Abrir ficha ${today.letter}, ${today.name}`}
+            onPress={() => openPlan(today.id)}
+            style={styles.heroHeader}>
+            <View style={styles.heroBadge}>
+              <AppText variant="letter17Black" color={colors.text.onAccent}>
+                {today.letter}
+              </AppText>
+            </View>
+            <View style={styles.heroTitle}>
+              <AppText variant="small" color={colors.accent.default} tabular>
+                {finished ? 'Hoje · concluído' : `Hoje · ${session.logs.length} de ${total} séries`}
+              </AppText>
+              <AppText variant="h2" color={colors.text.onInverse} numberOfLines={1}>
+                {today.name}
+              </AppText>
+            </View>
+          </PressableScale>
+
+          <View style={styles.exercises}>
+            {today.exercises.map((e) => (
+              <View key={e.id} style={styles.exerciseRow}>
+                <AppText variant="label" color={colors.text.onInverse} numberOfLines={1} style={styles.exerciseName}>
+                  {e.name}
+                </AppText>
+                <AppText variant="small" color={colors.text.onInverseSecondary} tabular>
+                  {e.sets} × {e.reps}
+                  {e.weightKg > 0 ? ` · ${formatKg(e.weightKg)}` : ''}
+                </AppText>
+              </View>
+            ))}
+          </View>
+
+          <ButtonPrimary
+            label={finished ? 'Ver resumo' : 'Continuar treino'}
+            tamanho="medio"
+            iconeDireita={ArrowRight}
+            onPress={openSession}
+          />
+        </View>
+      )}
+
+      {next.length > 0 && (
+        <View style={styles.next}>
+          <AppText variant="h3">Próximas</AppText>
+          {next.map((p) => (
+            <WorkoutPlanCard
+              key={p.id}
+              letra={p.letter}
+              nome={p.name}
+              meta={`${plural(p.exercises.length, 'exercício', 'exercícios')} · ${formatLastDone(p.lastDoneAt)}`}
+              onPress={() => openPlan(p.id)}
+            />
+          ))}
+        </View>
+      )}
+    </ScrollView>
+  );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.bg.page,
+  },
+  content: {
+    paddingHorizontal: space.screen,
+    gap: 20,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  title: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  hero: {
+    gap: 16,
+    padding: space.heroPadding,
+    borderRadius: radius.hero,
+    backgroundColor: colors.bg.inverse,
+  },
+  heroHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  heroBadge: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.accent.default,
+  },
+  heroTitle: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  exercises: {
+    gap: 12,
+    padding: 16,
+    borderRadius: radius.tile,
+    backgroundColor: colors.fill.inverseSubtle,
+  },
+  exerciseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  exerciseName: {
+    flexShrink: 1,
+  },
+  next: {
+    gap: 12,
+  },
+});

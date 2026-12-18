@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, Keyframe } from 'react-native-reanimated';
+import { useEffect } from 'react';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { colors, motion, radius } from '@/theme';
 
@@ -19,21 +20,27 @@ type Props = {
   onDismiss: () => void;
 };
 
-const enter = new Keyframe({
-  0: { opacity: 0, transform: [{ scale: 0.95 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: motion.easeOut },
-}).duration(240);
-
 /**
  * Alerta centralizado (Figma 30:737). Raio 44, padding 20 → botões com raio 24.
  * O Modal fecha com o botão voltar do Android.
  */
 export function ConfirmAlert({ visible, title, message, primaryLabel, secondaryLabel, onPrimary, onSecondary, onDismiss }: Props) {
+  // Entrada: de 0.95 com opacidade, ease-out em 240 ms. Animação própria em vez de Keyframe,
+  // que no web às vezes não injeta o @keyframes e deixa o card invisível.
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = visible ? withTiming(1, { duration: 240, easing: motion.easeOut }) : 0;
+  }, [visible, progress]);
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: 0.95 + 0.05 * progress.value }],
+  }));
+
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onDismiss}>
       <Animated.View entering={FadeIn.duration(200)} style={styles.dim}>
         <Pressable accessibilityLabel="Fechar" onPress={onDismiss} style={StyleSheet.absoluteFill} />
-        <Animated.View entering={enter} style={styles.card} accessibilityViewIsModal>
+        <Animated.View style={[styles.card, cardStyle]} accessibilityViewIsModal>
           <View style={styles.text}>
             <AppText variant="h3" style={styles.center}>
               {title}

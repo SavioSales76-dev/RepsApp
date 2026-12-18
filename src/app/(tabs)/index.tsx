@@ -1,15 +1,16 @@
 import { router } from 'expo-router';
-import { Fragment } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
-import { MealRow } from '@/components/MealRow';
+import { MealsCard } from '@/components/MealsCard';
 import { MetricCard } from '@/components/MetricCard';
 import { PressableScale } from '@/components/PressableScale';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
-import { formatDayLong, formatInteger, formatKg, formatTime, greetingFor } from '@/lib/format';
+import { formatDayLong, formatInteger, formatKg, greetingFor } from '@/lib/format';
 import { mockHome } from '@/lib/mockHome';
+import { useNow } from '@/lib/useNow';
+import { dayTotals, mealsOfDay, useMealsStore } from '@/stores/mealsStore';
 import { currentPosition, useWorkoutStore } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
@@ -18,8 +19,14 @@ const TAB_BAR_CLEARANCE = 64 + 16 + 60;
 
 export default function Hoje() {
   const insets = useSafeAreaInsets();
-  const now = new Date();
-  const { userName, goals, totals, meals } = mockHome;
+  const nowMs = useNow(60_000);
+  const now = new Date(nowMs);
+  const { userName, goals } = mockHome;
+  const allMeals = useMealsStore((s) => s.meals);
+  const todayMeals = mealsOfDay(allMeals, now);
+  const totals = dayTotals(todayMeals);
+  // Na Hoje, só o que já passou do horário (registrado ou pendente).
+  const meals = todayMeals.filter((m) => m.kcal != null || m.eatenAt <= nowMs);
   const workout = useWorkoutStore();
   const pos = currentPosition(workout.exercises, workout.logs);
   const nextExercise = pos ? workout.exercises[pos.exerciseIndex] : null;
@@ -94,9 +101,9 @@ export default function Hoje() {
         />
       </View>
 
-      <View style={styles.mealsCard}>
-        <View style={styles.mealsHeader}>
-          <AppText variant="h3">Refeições</AppText>
+      <MealsCard
+        title="Refeições"
+        accessory={
           <PressableScale
             accessibilityRole="link"
             hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}
@@ -105,24 +112,11 @@ export default function Hoje() {
               Ver tudo
             </AppText>
           </PressableScale>
-        </View>
-
-        {meals.map((meal, i) => (
-          <Fragment key={meal.id}>
-            {i > 0 && (
-              <View style={styles.separator}>
-                <View style={styles.separatorLine} />
-              </View>
-            )}
-            <MealRow
-              name={meal.name}
-              detail={meal.kcal == null ? `Não registrado · ${formatTime(meal.at)}` : formatTime(meal.at)}
-              kcalLabel={meal.kcal == null ? undefined : `${formatInteger(meal.kcal)} kcal`}
-              onRegister={() => router.push('/refeicao/nova')}
-            />
-          </Fragment>
-        ))}
-      </View>
+        }
+        meals={meals}
+        now={nowMs}
+        onRegister={() => router.push('/refeicao/nova')}
+      />
     </ScrollView>
   );
 }
@@ -158,23 +152,5 @@ const styles = StyleSheet.create({
   metrics: {
     flexDirection: 'row',
     gap: 16,
-  },
-  mealsCard: {
-    gap: 12,
-    padding: space.cardPadding,
-    borderRadius: radius.card,
-    backgroundColor: colors.bg.card,
-  },
-  mealsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  separator: {
-    paddingLeft: 56,
-  },
-  separatorLine: {
-    height: 1,
-    backgroundColor: colors.border.hairline,
   },
 });
