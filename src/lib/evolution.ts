@@ -1,10 +1,8 @@
-import { pastSessions } from '@/lib/mockData';
-import type { Meal } from '@/stores/mealsStore';
-import type { SetLog } from '@/stores/workoutStore';
+import type { HistoryLog, Meal } from '@/db/queries';
 
 /**
  * Derivados da Evolução (calculados, nunca guardados): volume por período, meta de proteína
- * dos últimos 7 dias. Recebe as séries de hoje (treino em andamento) à parte do histórico.
+ * dos últimos 7 dias e recordes.
  */
 
 export type Period = 'semana' | 'mes' | 'tres-meses';
@@ -24,11 +22,10 @@ export function startOfWeek(t: number | Date) {
   return d.getTime();
 }
 
-/** Volume (Σ peso × reps) de todos os treinos entre `from` (incluso) e `to` (excluso). */
-function volumeBetween(from: number, to: number, todayLogs: SetLog[]) {
+/** Volume (Σ peso × reps) entre `from` (incluso) e `to` (excluso). */
+function volumeBetween(logs: HistoryLog[], from: number, to: number) {
   let total = 0;
-  for (const s of pastSessions) if (s.finishedAt >= from && s.finishedAt < to) total += s.volumeKg;
-  for (const l of todayLogs) if (l.loggedAt >= from && l.loggedAt < to) total += l.weightKg * l.reps;
+  for (const l of logs) if (l.loggedAt >= from && l.loggedAt < to) total += l.weightKg * l.reps;
   return total;
 }
 
@@ -46,7 +43,7 @@ export type VolumeView = {
  * - Mês: as últimas 4 semanas, contra as 4 anteriores.
  * - 3 meses: as últimas 13 semanas, contra as 13 anteriores; rótulo só na semana que vira o mês.
  */
-export function volumeView(period: Period, todayLogs: SetLog[], now = Date.now()): VolumeView {
+export function volumeView(period: Period, logs: HistoryLog[], now = Date.now()): VolumeView {
   const end = startOfDay(now) + DAY; // até o fim de hoje
   if (period === 'semana') {
     const monday = startOfWeek(now);
@@ -55,12 +52,12 @@ export function volumeView(period: Period, todayLogs: SetLog[], now = Date.now()
       return {
         key: String(from),
         label: ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'][i],
-        volumeKg: from < end ? volumeBetween(from, from + DAY, todayLogs) : 0,
+        volumeKg: from < end ? volumeBetween(logs, from, from + DAY) : 0,
         current: from === startOfDay(now),
       };
     });
-    const totalKg = volumeBetween(monday, end, todayLogs);
-    const previous = volumeBetween(monday - 7 * DAY, end - 7 * DAY, todayLogs);
+    const totalKg = volumeBetween(logs, monday, end);
+    const previous = volumeBetween(logs, monday - 7 * DAY, end - 7 * DAY);
     return { totalKg, change: previous > 0 ? totalKg / previous - 1 : null, bars };
   }
 
@@ -79,11 +76,11 @@ export function volumeView(period: Period, todayLogs: SetLog[], now = Date.now()
       const turns = sunday.getMonth() !== monday.getMonth() || monday.getDate() === 1;
       label = turns ? new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(sunday).replace('.', '') : '';
     }
-    return { key: String(from), label, volumeKg: volumeBetween(from, to, todayLogs), current: i === weeks - 1 };
+    return { key: String(from), label, volumeKg: volumeBetween(logs, from, to), current: i === weeks - 1 };
   });
   const span = weeks * 7 * DAY;
-  const totalKg = volumeBetween(firstMonday, end, todayLogs);
-  const previous = volumeBetween(firstMonday - span, end - span, todayLogs);
+  const totalKg = volumeBetween(logs, firstMonday, end);
+  const previous = volumeBetween(logs, firstMonday - span, end - span);
   return { totalKg, change: previous > 0 ? totalKg / previous - 1 : null, bars };
 }
 
@@ -94,9 +91,7 @@ export function proteinWeek(meals: Meal[], goalG: number, now = Date.now()): Pro
   const today = startOfDay(now);
   return Array.from({ length: 7 }, (_, i) => {
     const from = today - (6 - i) * DAY;
-    const total = meals
-      .filter((m) => m.eatenAt >= from && m.eatenAt < from + DAY)
-      .reduce((n, m) => n + (m.proteinG ?? 0), 0);
+    const total = meals.filter((m) => m.eatenAt >= from && m.eatenAt < from + DAY).reduce((n, m) => n + m.proteinG, 0);
     return {
       key: String(from),
       label: ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][new Date(from).getDay()],
@@ -104,4 +99,28 @@ export function proteinWeek(meals: Meal[], goalG: number, now = Date.now()): Pro
       today: from === today,
     };
   });
+}
+
+export type RecordEntry = { exerciseId: number; name: string; weightKg: number; deltaKg: number; at: number };
+
+/**
+ * Recordes: maior carga de cada exercício do catálogo, com a data em que foi batida e quanto
+ * subiu em relação ao recorde anterior. Só entram os que superaram uma marca anterior.
+ */
+export function records(logs: HistoryLog[]): RecordEntry[] {
+  const best = new Map<number, RecordEntry>();
+  for (const l of logs) {
+    if (l.weightKg <= 0) continue;
+    const current = best.get(l.exerciseId);
+    if (!current || l.weightKg > current.weightKg) {
+      best.set(l.exerciseId, {
+        exerciseId: l.exerciseId,
+        name: l.name,
+        weightKg: l.weightKg,
+        deltaKg: current ? l.weightKg - current.weightKg : 0,
+        at: l.loggedAt,
+      });
+    }
+  }
+  return [...best.values()].filter((r) => r.deltaKg > 0).sort((a, b) => b.at - a.at);
 }

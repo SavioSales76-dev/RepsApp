@@ -10,7 +10,8 @@ import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { Switch } from '@/components/Switch';
 import { formatTime } from '@/lib/format';
-import { byUse, useMealsStore } from '@/stores/mealsStore';
+import { saveMeal } from '@/db/actions';
+import { useFrequentMeals } from '@/db/queries';
 import { colors, radius, typography } from '@/theme';
 
 /** "16:00" → minutos do dia; `null` se inválido. */
@@ -36,28 +37,23 @@ type InputRef = ComponentRef<typeof TextInput>;
 const onlyDigits = (text: string) => text.replace(/\D/g, '').slice(0, 4);
 
 /**
- * Folha "Nova refeição" (Figma 28:324). Abre de três jeitos:
- * - `pendente`: registra uma refeição prevista (nome e horário já preenchidos);
- * - `dia`: nova refeição no dia escolhido em Refeições;
- * - sem parâmetros: hoje, agora.
+ * Folha "Nova refeição" (Figma 28:324). Com `dia`, registra no dia escolhido em Refeições;
+ * sem parâmetros, hoje. O horário começa no atual.
  */
 export default function NovaRefeicao() {
-  const params = useLocalSearchParams<{ pendente?: string; dia?: string }>();
-  const meals = useMealsStore((s) => s.meals);
-  const frequent = useMealsStore((s) => s.frequent);
-  const saveMeal = useMealsStore((s) => s.saveMeal);
+  const params = useLocalSearchParams<{ dia?: string }>();
+  const frequent = useFrequentMeals();
 
   // Só lê os parâmetros na abertura.
   const [initial] = useState(() => {
-    const pending = params.pendente ? meals.find((m) => m.id === params.pendente && m.kcal == null) : undefined;
     const now = new Date();
-    const day = pending ? new Date(pending.eatenAt) : params.dia ? new Date(Number(params.dia)) : now;
-    if (!pending) day.setHours(now.getHours(), now.getMinutes(), 0, 0);
-    return { pending, day };
+    const day = params.dia ? new Date(Number(params.dia)) : now;
+    day.setHours(now.getHours(), now.getMinutes(), 0, 0);
+    return { day };
   });
 
-  const [frequentId, setFrequentId] = useState<string | null>(null);
-  const [name, setName] = useState(initial.pending?.name ?? '');
+  const [frequentId, setFrequentId] = useState<number | null>(null);
+  const [name, setName] = useState('');
   const [time, setTime] = useState(formatTime(initial.day));
   const [kcal, setKcal] = useState('');
   const [protein, setProtein] = useState('');
@@ -71,17 +67,18 @@ export default function NovaRefeicao() {
   // Escolheu uma frequente e depois mudou algo: deixa de contar como uso dela.
   const stillChosen =
     chosen != null && chosen.name === name && String(chosen.kcal) === kcal && String(chosen.proteinG) === protein;
-  const isAlreadyFrequent = frequent.some((f) => f.name.toLocaleLowerCase('pt-BR') === name.trim().toLocaleLowerCase('pt-BR'));
+  const isAlreadyFrequent = frequent.some(
+    (f) => f.name.toLocaleLowerCase('pt-BR') === name.trim().toLocaleLowerCase('pt-BR'),
+  );
 
   const minutes = parseTime(time);
   const canSave = name.trim().length > 0 && kcal.length > 0 && minutes != null;
 
-  const pickFrequent = (id: string) => {
+  const pickFrequent = (id: number) => {
     const f = frequent.find((x) => x.id === id);
     if (!f) return;
     Haptics.selectionAsync();
     setFrequentId(id);
-    // Prevista sem nome próprio ("Lanche da tarde") ganha o nome da frequente.
     setName(f.name);
     setKcal(String(f.kcal));
     setProtein(String(f.proteinG));
@@ -96,7 +93,6 @@ export default function NovaRefeicao() {
       eatenAt: eatenAt.getTime(),
       kcal: Number(kcal),
       proteinG: Number(protein || 0),
-      pendingId: initial.pending?.id,
       frequentId: stillChosen ? chosen.id : undefined,
       saveAsFrequent: saveAsFrequent && !stillChosen && !isAlreadyFrequent,
     });
@@ -118,7 +114,7 @@ export default function NovaRefeicao() {
             keyboardShouldPersistTaps="handled"
             style={styles.chipsScroll}
             contentContainerStyle={styles.chips}>
-            {byUse(frequent).map((f) => {
+            {frequent.map((f) => {
               const active = stillChosen && f.id === frequentId;
               return (
                 <PressableScale
@@ -129,7 +125,10 @@ export default function NovaRefeicao() {
                   hitSlop={4}
                   onPress={() => pickFrequent(f.id)}
                   style={[styles.chip, active && styles.chipActive]}>
-                  <AppText variant="label" color={active ? colors.text.onInverse : colors.text.primary} numberOfLines={1}>
+                  <AppText
+                    variant="label"
+                    color={active ? colors.text.onInverse : colors.text.primary}
+                    numberOfLines={1}>
                     {f.name}
                   </AppText>
                 </PressableScale>
@@ -152,7 +151,10 @@ export default function NovaRefeicao() {
       </Field>
 
       <Field label="Horário">
-        <PressableScale accessibilityRole="none" onPress={() => timeRef.current?.focus()} style={[styles.input, styles.row]}>
+        <PressableScale
+          accessibilityRole="none"
+          onPress={() => timeRef.current?.focus()}
+          style={[styles.input, styles.row]}>
           <Input
             ref={timeRef}
             value={time}
@@ -170,10 +172,23 @@ export default function NovaRefeicao() {
 
       <View style={styles.macros}>
         <Field label="Calorias" style={styles.flex}>
-          <BigNumber inputRef={kcalRef} value={kcal} unit="kcal" label="Calorias" onChange={(t) => setKcal(onlyDigits(t))} onSubmit={() => proteinRef.current?.focus()} />
+          <BigNumber
+            inputRef={kcalRef}
+            value={kcal}
+            unit="kcal"
+            label="Calorias"
+            onChange={(t) => setKcal(onlyDigits(t))}
+            onSubmit={() => proteinRef.current?.focus()}
+          />
         </Field>
         <Field label="Proteína" style={styles.flex}>
-          <BigNumber inputRef={proteinRef} value={protein} unit="g" label="Proteína" onChange={(t) => setProtein(onlyDigits(t))} />
+          <BigNumber
+            inputRef={proteinRef}
+            value={protein}
+            unit="g"
+            label="Proteína"
+            onChange={(t) => setProtein(onlyDigits(t))}
+          />
         </Field>
       </View>
 
@@ -236,7 +251,10 @@ function BigNumber({
   onSubmit?: () => void;
 }) {
   return (
-    <PressableScale accessibilityRole="none" onPress={() => inputRef.current?.focus()} style={[styles.input, styles.big]}>
+    <PressableScale
+      accessibilityRole="none"
+      onPress={() => inputRef.current?.focus()}
+      style={[styles.input, styles.big]}>
       <TextInput
         ref={inputRef}
         value={value}

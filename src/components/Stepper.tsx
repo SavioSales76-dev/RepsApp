@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Minus, Plus } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
-import { colors, radius } from '@/theme';
+import { colors, radius, tracking } from '@/theme';
 
 import { AppText } from './AppText';
 import { PressableScale } from './PressableScale';
@@ -14,6 +14,15 @@ type Props = {
   onDecrease: () => void;
   onIncrease: () => void;
 };
+
+/**
+ * Tamanho do número para caber no bloco (~120 pt de largura num aparelho de 375):
+ * até 3 caracteres em 40, "62,5" em 32, "102,5" em 26.
+ */
+function fitNumber(value: string) {
+  const size = value.length <= 3 ? 40 : value.length === 4 ? 32 : 26;
+  return size === 40 ? undefined : { fontSize: size, lineHeight: 44, letterSpacing: tracking(-3, size) };
+}
 
 /**
  * Bloco de valor com − e + dentro do card da série (raio 40, padding 16):
@@ -32,7 +41,12 @@ export function Stepper({ label, value, unit, onDecrease, onIncrease }: Props) {
           {label}
         </AppText>
         <View style={styles.number}>
-          <AppText variant="number40Black" color={colors.text.onInverse} tabular numberOfLines={1}>
+          <AppText
+            variant="number40Black"
+            color={colors.text.onInverse}
+            tabular
+            numberOfLines={1}
+            style={fitNumber(value)}>
             {value}
           </AppText>
           <AppText variant="small" color={colors.text.onInverseSecondary}>

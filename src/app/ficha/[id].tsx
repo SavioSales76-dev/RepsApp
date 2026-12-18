@@ -15,8 +15,8 @@ import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { SortableList } from '@/components/SortableList';
 import { formatRest, formatWeekdays, plural } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
-import { estimateMinutes, usePlansStore } from '@/stores/plansStore';
-import { useWorkoutStore } from '@/stores/workoutStore';
+import { moveExercise, startSession } from '@/db/actions';
+import { estimateMinutes, useActiveSession, usePlans } from '@/db/queries';
 import { colors, radius, space } from '@/theme';
 
 /** Botão de 56 + distância da base (16) + folga para o conteúdo passar por baixo. */
@@ -26,20 +26,20 @@ export default function Ficha() {
   const weight = useWeight();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const plan = usePlansStore((s) => s.plans.find((p) => p.id === id));
-  const moveExercise = usePlansStore((s) => s.moveExercise);
-  const session = useWorkoutStore();
+  const plan = usePlans().find((p) => p.id === Number(id));
+  const session = useActiveSession();
   const [confirmSwitch, setConfirmSwitch] = useState(false);
 
   if (!plan) return null;
 
-  const isCurrent = session.planId === plan.id && session.finishedAt == null;
-  const otherInProgress = !isCurrent && session.finishedAt == null && session.logs.length > 0;
+  const isCurrent = session != null && session.planId === plan.id;
+  const otherInProgress = session != null && !isCurrent && session.logs.length > 0;
 
-  const goToSession = (sessaoId: string) => router.push({ pathname: '/treino/[sessaoId]', params: { sessaoId } });
-  const start = () => goToSession(session.startPlan(plan));
+  const goToSession = (sessaoId: number) =>
+    router.push({ pathname: '/treino/[sessaoId]', params: { sessaoId: String(sessaoId) } });
+  const start = () => goToSession(startSession(plan.id));
   const onStart = () => {
-    if (isCurrent) goToSession(session.sessionId);
+    if (isCurrent) goToSession(session.id);
     else if (otherInProgress) setConfirmSwitch(true);
     else start();
   };
@@ -106,7 +106,7 @@ export default function Ficha() {
 
           <SortableList
             items={plan.exercises}
-            keyOf={(e) => e.id}
+            keyOf={(e) => String(e.id)}
             itemHeight={EXERCISE_ROW_HEIGHT}
             gap={10}
             onMove={(from, to) => moveExercise(plan.id, from, to)}
@@ -135,14 +135,18 @@ export default function Ficha() {
       <ScrollEdgeFade bottomInset={insets.bottom} />
       {plan.exercises.length > 0 && (
         <View style={[styles.footer, { bottom: insets.bottom + 16 }]}>
-          <ButtonPrimary label={isCurrent ? 'Continuar treino' : 'Começar treino'} iconeDireita={ArrowRight} onPress={onStart} />
+          <ButtonPrimary
+            label={isCurrent ? 'Continuar treino' : 'Começar treino'}
+            iconeDireita={ArrowRight}
+            onPress={onStart}
+          />
         </View>
       )}
 
       <ConfirmAlert
         visible={confirmSwitch}
         title="Trocar de treino?"
-        message={`${session.planName} está em andamento. As ${session.logs.length} séries feitas ficam salvas e ele é encerrado.`}
+        message={`${session?.planName} está em andamento. As ${session?.logs.length} séries feitas ficam salvas e ele é encerrado.`}
         primaryLabel="Começar este treino"
         secondaryLabel="Cancelar"
         onPrimary={() => {

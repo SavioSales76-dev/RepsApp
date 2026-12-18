@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Check, Trophy, X } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -12,7 +12,7 @@ import { IconButton } from '@/components/IconButton';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { formatDayShort, formatInteger, formatMinutes } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
-import { sessionSummary, useWorkoutStore } from '@/stores/workoutStore';
+import { sessionSummary, useSession } from '@/db/queries';
 import { colors, motion, radius, space } from '@/theme';
 
 const BOTTOM_CLEARANCE = 56 + 16 + 40;
@@ -38,13 +38,16 @@ function Stat({ label, value }: { label: string; value: string }) {
 export default function TreinoConcluido() {
   const weight = useWeight();
   const insets = useSafeAreaInsets();
-  const state = useWorkoutStore();
-  const summary = sessionSummary(state);
-  const finishedAt = new Date(state.finishedAt ?? Date.now());
+  const sessionId = Number(useLocalSearchParams<{ sessaoId: string }>().sessaoId);
+  const state = useSession(sessionId);
 
   useEffect(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }, []);
+
+  if (!state) return null;
+  const summary = sessionSummary(state);
+  const finishedAt = new Date(state.finishedAt ?? state.startedAt);
 
   const backHome = () => router.dismissTo('/');
 

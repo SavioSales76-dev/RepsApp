@@ -10,9 +10,17 @@ import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
 import { formatDayLong, formatInteger, greetingFor } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
 import { useNow } from '@/lib/useNow';
-import { dayTotals, mealsOfDay, useMealsStore } from '@/stores/mealsStore';
-import { useSettingsStore } from '@/stores/settingsStore';
-import { currentPosition, useWorkoutStore } from '@/stores/workoutStore';
+import { startSession } from '@/db/actions';
+import {
+  currentPosition,
+  dayTotals,
+  nextPlan,
+  useMealsOfDay,
+  usePlans,
+  useSettings,
+  useTodaySession,
+} from '@/db/queries';
+import { useDraft } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
 /** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
@@ -23,18 +31,57 @@ export default function Hoje() {
   const insets = useSafeAreaInsets();
   const nowMs = useNow(60_000);
   const now = new Date(nowMs);
-  const userName = useSettingsStore((s) => s.userName);
-  const goals = { proteinG: useSettingsStore((s) => s.proteinGoalG), kcal: useSettingsStore((s) => s.kcalGoal) };
-  const allMeals = useMealsStore((s) => s.meals);
-  const todayMeals = mealsOfDay(allMeals, now);
-  const totals = dayTotals(todayMeals);
-  // Na Hoje, só o que já passou do horário (registrado ou pendente).
-  const meals = todayMeals.filter((m) => m.kcal != null || m.eatenAt <= nowMs);
-  const workout = useWorkoutStore();
-  const pos = currentPosition(workout.exercises, workout.logs);
-  const nextExercise = pos ? workout.exercises[pos.exerciseIndex] : null;
-  const setsTotal = workout.exercises.reduce((n, e) => n + e.sets, 0);
-  const finished = workout.finishedAt != null;
+  const { userName, proteinGoalG, kcalGoal } = useSettings();
+  const goals = { proteinG: proteinGoalG, kcal: kcalGoal };
+  const meals = useMealsOfDay(nowMs);
+  const totals = dayTotals(meals);
+
+  // Treino de hoje: em andamento, concluído hoje ou o próximo do rodízio para começar.
+  const session = useTodaySession(nowMs);
+  const plans = usePlans();
+  const upcoming = session ? null : nextPlan(plans);
+  const pos = session ? currentPosition(session.exercises, session.logs) : null;
+  const draft = useDraft(session, pos);
+  const finished = session?.finishedAt != null;
+
+  const card = session
+    ? {
+        title: session.planName,
+        done: session.logs.length,
+        total: session.exercises.reduce((n, e) => n + e.sets, 0),
+        nextSet: pos
+          ? {
+              exercise: session.exercises[pos.exerciseIndex].name,
+              scheme: `${session.exercises[pos.exerciseIndex].sets} × ${draft.reps}`,
+              weightLabel: weight.format(draft.weightKg),
+            }
+          : undefined,
+        actionLabel: finished ? 'Ver resumo' : 'Continuar treino',
+        onAction: () =>
+          router.push({
+            pathname: finished ? '/treino/[sessaoId]/concluido' : '/treino/[sessaoId]',
+            params: { sessaoId: String(session.id) },
+          }),
+      }
+    : upcoming
+      ? {
+          title: upcoming.name,
+          done: 0,
+          total: upcoming.exercises.reduce((n, e) => n + e.sets, 0),
+          nextSet: upcoming.exercises[0]
+            ? {
+                exercise: upcoming.exercises[0].name,
+                scheme: `${upcoming.exercises[0].sets} × ${upcoming.exercises[0].reps}`,
+                weightLabel: weight.format(upcoming.exercises[0].weightKg),
+              }
+            : undefined,
+          actionLabel: 'Começar treino',
+          onAction: () => {
+            const id = startSession(upcoming.id);
+            router.push({ pathname: '/treino/[sessaoId]', params: { sessaoId: String(id) } });
+          },
+        }
+      : null;
 
   const proteinLeft = Math.max(0, goals.proteinG - totals.proteinG);
   const kcalLeft = Math.max(0, goals.kcal - totals.kcal);
@@ -67,27 +114,16 @@ export default function Hoje() {
         </PressableScale>
       </View>
 
-      <TodayWorkoutCard
-        title={workout.planName}
-        done={workout.logs.length}
-        total={setsTotal}
-        nextSet={
-          nextExercise
-            ? {
-                exercise: nextExercise.name,
-                scheme: `${nextExercise.sets} × ${workout.draft.reps}`,
-                weightLabel: weight.format(workout.draft.weightKg),
-              }
-            : undefined
-        }
-        actionLabel={finished ? 'Ver resumo' : 'Continuar treino'}
-        onAction={() =>
-          router.push({
-            pathname: finished ? '/treino/[sessaoId]/concluido' : '/treino/[sessaoId]',
-            params: { sessaoId: workout.sessionId },
-          })
-        }
-      />
+      {card ? (
+        <TodayWorkoutCard {...card} />
+      ) : (
+        <View style={styles.empty}>
+          <AppText variant="h3">Nenhuma ficha</AppText>
+          <AppText variant="small" color={colors.text.secondary}>
+            Crie uma ficha em Treinos para começar.
+          </AppText>
+        </View>
+      )}
 
       <View style={styles.metrics}>
         <MetricCard
@@ -117,8 +153,6 @@ export default function Hoje() {
           </PressableScale>
         }
         meals={meals}
-        now={nowMs}
-        onRegister={(meal) => router.push({ pathname: '/refeicao/nova', params: { pendente: meal.id } })}
       />
     </ScrollView>
   );
@@ -151,6 +185,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.full,
     backgroundColor: colors.bg.inverse,
+  },
+  empty: {
+    gap: 4,
+    padding: space.cardPadding,
+    borderRadius: radius.card,
+    backgroundColor: colors.bg.card,
   },
   metrics: {
     flexDirection: 'row',

@@ -3,7 +3,8 @@ import type { TextStyle } from 'react-native';
 import { fontFamily } from './fonts';
 
 /** Tracking do Figma em % convertido para pontos do RN. */
-const tracking = (percent: number, fontSize: number) => (percent * fontSize) / 100;
+/** Tracking do Figma (%) em pontos do RN. */
+export const tracking = (percent: number, fontSize: number) => (percent * fontSize) / 100;
 
 const base: TextStyle = { includeFontPadding: false };
 

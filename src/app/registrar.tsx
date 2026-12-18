@@ -3,57 +3,48 @@ import { Dumbbell, Utensils } from 'lucide-react-native';
 
 import { Sheet } from '@/components/Sheet';
 import { SheetOption } from '@/components/SheetOption';
-import { formatTime } from '@/lib/format';
-import { useNow } from '@/lib/useNow';
+import { startSession } from '@/db/actions';
+import { currentPosition, nextPlan, useActiveSession, usePlans } from '@/db/queries';
 import { useWeight } from '@/lib/weight';
-import { pendingMeal, useMealsStore } from '@/stores/mealsStore';
-import { rotationAfter, usePlansStore } from '@/stores/plansStore';
-import { currentPosition, useWorkoutStore } from '@/stores/workoutStore';
+import { useDraft } from '@/stores/workoutStore';
 
 /** Folha do + (Figma 17:72): registrar a próxima série ou uma refeição. */
 export default function Registrar() {
   const weight = useWeight();
-  const workout = useWorkoutStore();
-  const plans = usePlansStore((s) => s.plans);
-  const meals = useMealsStore((s) => s.meals);
-  const now = useNow(60_000);
+  const session = useActiveSession();
+  const plans = usePlans();
 
   // Série: a próxima do treino em andamento; sem treino aberto, começa a próxima ficha do rodízio.
-  const pos = workout.finishedAt == null ? currentPosition(workout.exercises, workout.logs) : null;
-  const exercise = pos ? workout.exercises[pos.exerciseIndex] : null;
-  const nextPlan = rotationAfter(plans, workout.planId)[0] ?? plans[0];
+  const pos = session ? currentPosition(session.exercises, session.logs) : null;
+  const draft = useDraft(session, pos);
+  const exercise = session && pos ? session.exercises[pos.exerciseIndex] : null;
+  const upcoming = session ? null : nextPlan(plans);
   const setDetail = exercise
-    ? `${exercise.name} · ${exercise.sets} × ${exercise.reps} · ${weight.format(workout.draft.weightKg)}`
-    : nextPlan
-      ? `Começar ${nextPlan.letter} · ${nextPlan.name}`
+    ? `${exercise.name} · ${exercise.sets} × ${draft.reps} · ${weight.format(draft.weightKg)}`
+    : upcoming
+      ? `Começar ${upcoming.letter} · ${upcoming.name}`
       : 'Crie uma ficha em Treinos';
 
   const onSet = () => {
-    if (exercise) {
-      router.replace(`/treino/${workout.sessionId}`);
-    } else if (nextPlan) {
-      const sessionId = workout.startPlan(nextPlan);
-      router.replace(`/treino/${sessionId}`);
+    if (session) {
+      router.replace({ pathname: '/treino/[sessaoId]', params: { sessaoId: String(session.id) } });
+    } else if (upcoming) {
+      const id = startSession(upcoming.id);
+      router.replace({ pathname: '/treino/[sessaoId]', params: { sessaoId: String(id) } });
     } else {
       router.replace('/treinos');
     }
   };
 
-  // Refeição: a prevista que já passou do horário, senão a próxima prevista.
-  const pending = pendingMeal(meals, now);
-  const mealDetail = !pending
-    ? 'Calorias e proteína'
-    : pending.eatenAt <= now
-      ? `${pending.name} pendente`
-      : `${pending.name} às ${formatTime(new Date(pending.eatenAt))}`;
-
-  const onMeal = () =>
-    router.replace(pending ? { pathname: '/refeicao/nova', params: { pendente: pending.id } } : '/refeicao/nova');
-
   return (
     <Sheet title="Registrar">
       <SheetOption icon={Dumbbell} title="Série" detail={setDetail} onPress={onSet} />
-      <SheetOption icon={Utensils} title="Refeição" detail={mealDetail} onPress={onMeal} />
+      <SheetOption
+        icon={Utensils}
+        title="Refeição"
+        detail="Calorias e proteína"
+        onPress={() => router.replace('/refeicao/nova')}
+      />
     </Sheet>
   );
 }

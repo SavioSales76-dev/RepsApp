@@ -7,14 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
 import { PressableScale } from '@/components/PressableScale';
-import { proteinWeek, volumeView, type Period } from '@/lib/evolution';
+import { startOfDay, useAllLogs, useMealsSince, useSettings } from '@/db/queries';
+import { proteinWeek, records, volumeView, type Period } from '@/lib/evolution';
 import { formatDayLong, formatDecimal, formatInteger, formatPercentDelta, formatRelativeDay } from '@/lib/format';
-import { records } from '@/lib/mockData';
 import { useNow } from '@/lib/useNow';
 import { toUnit, useWeight } from '@/lib/weight';
-import { useMealsStore } from '@/stores/mealsStore';
-import { useSettingsStore } from '@/stores/settingsStore';
-import { useWorkoutStore } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
 /** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
@@ -33,24 +30,17 @@ export default function Evolucao() {
   const insets = useSafeAreaInsets();
   const weight = useWeight();
   const [period, setPeriod] = useState<Period>('semana');
-  const logs = useWorkoutStore((s) => s.logs);
-  const exercises = useWorkoutStore((s) => s.exercises);
-  const meals = useMealsStore((s) => s.meals);
-  const proteinGoal = useSettingsStore((s) => s.proteinGoalG);
   const now = useNow(60_000);
+  const logs = useAllLogs();
+  // Só os 7 dias da meta de proteína.
+  const meals = useMealsSince(startOfDay(now) - 6 * 86_400_000);
+  const proteinGoal = useSettings().proteinGoalG;
 
   const volume = volumeView(period, logs, now);
   const maxBar = Math.max(...volume.bars.map((b) => b.volumeKg), 1);
   const protein = proteinWeek(meals, proteinGoal, now);
   const hits = protein.filter((d) => d.hit).length;
-
-  // Recordes: histórico + séries de hoje, por exercício do catálogo.
-  const todayTops = exercises.map((e) => ({
-    exerciseId: e.id,
-    weightKg: Math.max(0, ...logs.filter((l) => l.exerciseId === e.id).map((l) => l.weightKg)),
-    at: Math.max(0, ...logs.filter((l) => l.exerciseId === e.id).map((l) => l.loggedAt)),
-  }));
-  const recent = records(todayTops.filter((t) => t.weightKg > 0)).filter((r) => r.deltaKg > 0).slice(0, RECORDS_SHOWN);
+  const recent = records(logs).slice(0, RECORDS_SHOWN);
 
   const current = periods.find((p) => p.id === period)!;
   // Acima de 100 mil não cabe em 40 pt: "153,7 mil kg".
@@ -126,7 +116,10 @@ export default function Evolucao() {
           )}
         </View>
 
-        <Animated.View key={period} entering={FadeIn.duration(200)} style={[styles.chart, period === 'tres-meses' && styles.chartDense]}>
+        <Animated.View
+          key={period}
+          entering={FadeIn.duration(200)}
+          style={[styles.chart, period === 'tres-meses' && styles.chartDense]}>
           {volume.bars.map((b) => {
             const empty = b.volumeKg <= 0;
             return (
@@ -146,7 +139,7 @@ export default function Evolucao() {
                         },
                   ]}
                 />
-<View style={styles.labelSlot}>
+                <View style={styles.labelSlot}>
                   <AppText
                     variant="small"
                     numberOfLines={1}

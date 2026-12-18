@@ -13,8 +13,8 @@ import { PressableScale } from '@/components/PressableScale';
 import { QuickMeal } from '@/components/QuickMeal';
 import { formatDayLong, formatInteger, weekdayInitial } from '@/lib/format';
 import { useNow } from '@/lib/useNow';
-import { dayTotals, isSameDay, mealsOfDay, useMealsStore } from '@/stores/mealsStore';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { addFrequentMeal } from '@/db/actions';
+import { dayTotals, isSameDay, useFrequentMeals, useMealsOfDay, useSettings } from '@/db/queries';
 import { colors, space } from '@/theme';
 
 /** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
@@ -39,16 +39,15 @@ export default function Refeicoes() {
   const now = useNow(60_000);
   const today = new Date(now);
   const [selected, setSelected] = useState(() => new Date(now));
-  const { meals, frequent, addFrequent } = useMealsStore();
-  const goals = { proteinG: useSettingsStore((s) => s.proteinGoalG), kcal: useSettingsStore((s) => s.kcalGoal) };
+  const settings = useSettings();
+  const goals = { proteinG: settings.proteinGoalG, kcal: settings.kcalGoal };
+  const dayMeals = useMealsOfDay(selected);
+  const frequent = useFrequentMeals();
 
   const isToday = isSameDay(selected, today);
-  const dayMeals = mealsOfDay(meals, selected);
   const totals = dayTotals(dayMeals);
-  const registered = dayMeals.filter((m) => m.kcal != null).length;
   const proteinLeft = Math.max(0, goals.proteinG - totals.proteinG);
   const kcalLeft = Math.max(0, goals.kcal - totals.kcal);
-  const sortedFrequent = [...frequent].sort((a, b) => b.useCount - a.useCount);
 
   return (
     <ScrollView
@@ -65,7 +64,10 @@ export default function Refeicoes() {
           </AppText>
           <AppText variant="h1">Refeições</AppText>
         </View>
-        <IconButton icon={Plus} accessibilityLabel="Nova refeição" onPress={() => router.push({ pathname: '/refeicao/nova', params: { dia: String(selected.getTime()) } })}
+        <IconButton
+          icon={Plus}
+          accessibilityLabel="Nova refeição"
+          onPress={() => router.push({ pathname: '/refeicao/nova', params: { dia: String(selected.getTime()) } })}
         />
       </View>
 
@@ -114,28 +116,31 @@ export default function Refeicoes() {
       <View style={styles.frequent}>
         <View style={styles.sectionHeader}>
           <AppText variant="h3">Frequentes</AppText>
-          <AppText variant="small" color={colors.text.secondary}>
-            Editar
-          </AppText>
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.carousel}
-          contentContainerStyle={styles.carouselContent}>
-          {sortedFrequent.map((f) => (
-            <QuickMeal
-              key={f.id}
-              nome={f.name}
-              kcalLabel={`${formatInteger(f.kcal)} kcal`}
-              proteinLabel={`${formatInteger(f.proteinG)} g prot.`}
-              onAdd={() => {
-                addFrequent(f.id, selected);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}
-            />
-          ))}
-        </ScrollView>
+        {frequent.length === 0 ? (
+          <AppText variant="small" color={colors.text.secondary}>
+            Ao registrar uma refeição, ligue “Salvar como frequente” para adicioná-la aqui com 1 toque.
+          </AppText>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.carousel}
+            contentContainerStyle={styles.carouselContent}>
+            {frequent.map((f) => (
+              <QuickMeal
+                key={f.id}
+                nome={f.name}
+                kcalLabel={`${formatInteger(f.kcal)} kcal`}
+                proteinLabel={`${formatInteger(f.proteinG)} g prot.`}
+                onAdd={() => {
+                  addFrequentMeal(f.id, selected);
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+              />
+            ))}
+          </ScrollView>
+        )}
       </View>
 
       <MealsCard
@@ -143,13 +148,11 @@ export default function Refeicoes() {
         accessory={
           dayMeals.length > 0 && (
             <AppText variant="small" color={colors.text.secondary} tabular>
-              {registered} de {dayMeals.length}
+              {formatInteger(totals.kcal)} kcal
             </AppText>
           )
         }
         meals={dayMeals}
-        now={now}
-        onRegister={(meal) => router.push({ pathname: '/refeicao/nova', params: { pendente: meal.id } })}
       />
     </ScrollView>
   );

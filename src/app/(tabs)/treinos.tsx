@@ -10,9 +10,9 @@ import { PressableScale } from '@/components/PressableScale';
 import { WorkoutPlanCard } from '@/components/WorkoutPlanCard';
 import { formatLastDone, plural } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
-import { rotationAfter, usePlansStore } from '@/stores/plansStore';
-import { useSettingsStore } from '@/stores/settingsStore';
-import { useWorkoutStore } from '@/stores/workoutStore';
+import { createPlan, startSession } from '@/db/actions';
+import { nextPlan, rotationAfter, usePlans, useSettings, useTodaySession } from '@/db/queries';
+import { useNow } from '@/lib/useNow';
 import { colors, radius, space } from '@/theme';
 
 /** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
@@ -20,24 +20,36 @@ const TAB_BAR_CLEARANCE = 64 + 16 + 60;
 
 export default function Treinos() {
   const weight = useWeight();
-  const weeklyGoal = useSettingsStore((s) => s.weeklyWorkoutGoal);
+  const weeklyGoal = useSettings().weeklyWorkoutGoal;
   const insets = useSafeAreaInsets();
-  const plans = usePlansStore((s) => s.plans);
-  const createPlan = usePlansStore((s) => s.createPlan);
-  const session = useWorkoutStore();
+  const now = useNow(60_000);
+  const plans = usePlans();
+  const session = useTodaySession(now);
 
-  // Treino de hoje: a sessão atual (em andamento ou concluída hoje).
-  const today = plans.find((p) => p.id === session.planId) ?? plans[0];
+  // Treino de hoje: a sessão de hoje (em andamento ou concluída); sem ela, o próximo do rodízio.
+  const today = (session && plans.find((p) => p.id === session.planId)) ?? nextPlan(plans);
   const next = today ? rotationAfter(plans, today.id) : [];
-  const total = session.exercises.reduce((n, e) => n + e.sets, 0);
-  const finished = session.finishedAt != null;
+  const total = today ? today.exercises.reduce((n, e) => n + e.sets, 0) : 0;
+  const finished = session?.finishedAt != null;
 
-  const openPlan = (id: string) => router.push({ pathname: '/ficha/[id]', params: { id } });
-  const openSession = () =>
+  const openPlan = (id: number) => router.push({ pathname: '/ficha/[id]', params: { id: String(id) } });
+  const openSession = () => {
+    if (!session) {
+      if (!today) return;
+      const id = startSession(today.id);
+      router.push({ pathname: '/treino/[sessaoId]', params: { sessaoId: String(id) } });
+      return;
+    }
     router.push({
       pathname: finished ? '/treino/[sessaoId]/concluido' : '/treino/[sessaoId]',
-      params: { sessaoId: session.sessionId },
+      params: { sessaoId: String(session.id) },
     });
+  };
+  const status = !session
+    ? `Hoje · ${plural(total, 'série', 'séries')}`
+    : finished
+      ? 'Hoje · concluído'
+      : `Hoje · ${session.logs.length} de ${total} séries`;
 
   return (
     <ScrollView
@@ -71,7 +83,7 @@ export default function Treinos() {
             </View>
             <View style={styles.heroTitle}>
               <AppText variant="small" color={colors.accent.default} tabular>
-                {finished ? 'Hoje · concluído' : `Hoje · ${session.logs.length} de ${total} séries`}
+                {status}
               </AppText>
               <AppText variant="h2" color={colors.text.onInverse} numberOfLines={1}>
                 {today.name}
@@ -94,7 +106,7 @@ export default function Treinos() {
           </View>
 
           <ButtonPrimary
-            label={finished ? 'Ver resumo' : 'Continuar treino'}
+            label={!session ? 'Começar treino' : finished ? 'Ver resumo' : 'Continuar treino'}
             tamanho="medio"
             iconeDireita={ArrowRight}
             onPress={openSession}

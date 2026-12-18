@@ -1,4 +1,6 @@
-import { useSettingsStore, type WeightUnit } from '@/stores/settingsStore';
+import { useSettings, type Settings } from '@/db/queries';
+
+type WeightUnit = Settings['weightUnit'];
 
 import { formatDecimal } from './format';
 
@@ -21,7 +23,7 @@ function round(value: number, unit: WeightUnit) {
 
 /** Formatadores na unidade escolhida no Perfil. */
 export function useWeight() {
-  const unit = useSettingsStore((s) => s.weightUnit);
+  const unit = useSettings().weightUnit;
   const number = (kg: number) => formatDecimal(round(toUnit(kg, unit), unit));
   return {
     unit,

@@ -9,7 +9,8 @@ import { AppText } from '@/components/AppText';
 import { PressableScale } from '@/components/PressableScale';
 import { exportData } from '@/lib/exportData';
 import { formatInteger, formatRest } from '@/lib/format';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { updateSettings } from '@/db/actions';
+import { useSettings } from '@/db/queries';
 import { colors, radius, space } from '@/theme';
 
 type Row = { label: string; value?: string; onPress: () => void; hint?: string };
@@ -17,7 +18,7 @@ type Row = { label: string; value?: string; onPress: () => void; hint?: string }
 /** Perfil (Figma 22:535): metas, preferências do treino e dados. Abre pelo avatar da Home. */
 export default function Perfil() {
   const insets = useSafeAreaInsets();
-  const s = useSettingsStore();
+  const s = useSettings();
   const [exporting, setExporting] = useState(false);
 
   const since = new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(s.createdAt);
@@ -42,7 +43,7 @@ export default function Perfil() {
           hint: `Toque para usar ${s.weightUnit === 'kg' ? 'lb' : 'kg'}`,
           onPress: () => {
             Haptics.selectionAsync();
-            s.update({ weightUnit: s.weightUnit === 'kg' ? 'lb' : 'kg' });
+            updateSettings({ weightUnit: s.weightUnit === 'kg' ? 'lb' : 'kg' });
           },
         },
       ],

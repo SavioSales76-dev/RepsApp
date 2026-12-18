@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { formatInteger, formatTime } from '@/lib/format';
-import type { Meal } from '@/stores/mealsStore';
+import type { Meal } from '@/db/queries';
 import { colors, radius, space } from '@/theme';
 
 import { AppText } from './AppText';
@@ -13,12 +13,10 @@ type Props = {
   /** Texto ou link à direita do título. */
   accessory?: ReactNode;
   meals: Meal[];
-  now: number;
-  onRegister: (meal: Meal) => void;
 };
 
 /** Card com a lista de refeições de um dia, separadores a partir do texto. */
-export function MealsCard({ title, accessory, meals, now, onRegister }: Props) {
+export function MealsCard({ title, accessory, meals }: Props) {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -33,9 +31,6 @@ export function MealsCard({ title, accessory, meals, now, onRegister }: Props) {
       )}
 
       {meals.map((meal, i) => {
-        const time = formatTime(new Date(meal.eatenAt));
-        const registered = meal.kcal != null;
-        const pending = !registered && meal.eatenAt <= now;
         return (
           <Fragment key={meal.id}>
             {i > 0 && (
@@ -45,9 +40,8 @@ export function MealsCard({ title, accessory, meals, now, onRegister }: Props) {
             )}
             <MealRow
               name={meal.name}
-              detail={registered ? time : pending ? `Não registrado · ${time}` : `Previsto · ${time}`}
-              kcalLabel={registered ? `${formatInteger(meal.kcal!)} kcal` : pending ? undefined : '—'}
-              onRegister={() => onRegister(meal)}
+              detail={formatTime(new Date(meal.eatenAt))}
+              kcalLabel={`${formatInteger(meal.kcal)} kcal`}
             />
           </Fragment>
         );

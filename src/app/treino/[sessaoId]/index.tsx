@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ArrowDown, ArrowUp, Check, Timer, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
@@ -14,11 +14,13 @@ import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { SetProgress } from '@/components/SetProgress';
 import { SetsCard, type SetRowData } from '@/components/SetsCard';
 import { Stepper } from '@/components/Stepper';
-import { formatCountdown, formatElapsed} from '@/lib/format';
+import { logSet, skipRest } from '@/db/actions';
+import { currentPosition, useSession } from '@/db/queries';
+import { formatCountdown, formatElapsed } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
 import { useNow } from '@/lib/useNow';
 import { useScreenAwake } from '@/lib/useScreenAwake';
-import { currentPosition, useWorkoutStore } from '@/stores/workoutStore';
+import { useDraft } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
 const BOTTOM_CLEARANCE = 64 + 16 + 60;
@@ -29,16 +31,21 @@ export default function TreinoRegistrando() {
   const insets = useSafeAreaInsets();
   const [confirmExit, setConfirmExit] = useState(false);
 
-  const { sessionId, planName, exercises, logs, startedAt, restEndsAt, draft, adjustWeight, adjustReps, logSet, skipRest } =
-    useWorkoutStore();
+  const sessionId = Number(useLocalSearchParams<{ sessaoId: string }>().sessaoId);
+  const session = useSession(sessionId);
+  const exercises = session?.exercises ?? [];
+  const logs = session?.logs ?? [];
+  const restEndsAt = session?.restEndsAt ?? null;
+  const pos = currentPosition(exercises, logs);
+  const draft = useDraft(session, pos);
 
   const now = useNow(250);
   const resting = restEndsAt != null && restEndsAt > now;
 
   // O descanso acaba sozinho quando o horário de término passa.
   useEffect(() => {
-    if (restEndsAt != null && restEndsAt <= now) skipRest();
-  }, [restEndsAt, now, skipRest]);
+    if (restEndsAt != null && restEndsAt <= now) skipRest(sessionId);
+  }, [restEndsAt, now, sessionId]);
 
   // Botão voltar do Android: pede confirmação em vez de sair.
   useFocusEffect(
@@ -51,16 +58,17 @@ export default function TreinoRegistrando() {
     }, []),
   );
 
-  const pos = currentPosition(exercises, logs);
-  if (!pos) return null;
+  if (!session || session.finishedAt != null || !pos) return null;
+  const { planName, startedAt } = session;
   const exercise = exercises[pos.exerciseIndex];
   const total = exercises.reduce((n, e) => n + e.sets, 0);
-  const exerciseLogs = logs.filter((l) => l.exerciseId === exercise.id);
+  const exerciseLogs = logs.filter((l) => l.planExerciseId === exercise.id);
   const vsLast = exercise.lastWeightKg == null ? null : draft.weightKg - exercise.lastWeightKg;
 
   const rows: SetRowData[] = Array.from({ length: exercise.sets }, (_, i) => {
     const log = exerciseLogs.find((l) => l.setIndex === i);
-    if (log) return { index: i, status: 'done', statusLabel: 'Feita', detail: `${weight.format(log.weightKg)} × ${log.reps}` };
+    if (log)
+      return { index: i, status: 'done', statusLabel: 'Feita', detail: `${weight.format(log.weightKg)} × ${log.reps}` };
     if (i === pos.setIndex)
       return {
         index: i,
@@ -68,14 +76,19 @@ export default function TreinoRegistrando() {
         statusLabel: resting ? 'Próxima' : 'Agora',
         detail: `${weight.format(draft.weightKg)} × ${draft.reps}`,
       };
-    return { index: i, status: 'pending', statusLabel: 'Pendente', detail: `${weight.format(draft.weightKg)} × ${draft.reps}` };
+    return {
+      index: i,
+      status: 'pending',
+      statusLabel: 'Pendente',
+      detail: `${weight.format(draft.weightKg)} × ${draft.reps}`,
+    };
   });
 
   const register = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const result = logSet();
+    const result = logSet(sessionId, draft.weightKg, draft.reps);
     if (result === 'finished') {
-      router.replace({ pathname: '/treino/[sessaoId]/concluido', params: { sessaoId: sessionId } });
+      router.replace({ pathname: '/treino/[sessaoId]/concluido', params: { sessaoId: String(sessionId) } });
     }
   };
 
@@ -102,7 +115,10 @@ export default function TreinoRegistrando() {
               Exercício {pos.exerciseIndex + 1} de {exercises.length}
             </AppText>
           </View>
-          <View style={styles.elapsed} accessible accessibilityLabel={`Tempo de treino ${formatElapsed(now - startedAt)}`}>
+          <View
+            style={styles.elapsed}
+            accessible
+            accessibilityLabel={`Tempo de treino ${formatElapsed(now - startedAt)}`}>
             <Timer size={18} strokeWidth={1.75} color={colors.text.primary} />
             <AppText variant="label" tabular>
               {formatElapsed(now - startedAt)}
@@ -136,10 +152,7 @@ export default function TreinoRegistrando() {
                 ) : (
                   <ArrowDown size={14} strokeWidth={2.5} color={colors.text.onInverseSecondary} />
                 )}
-                <AppText
-                  variant="label"
-                  tabular
-                  color={vsLast > 0 ? colors.accent.default : colors.text.onInverse}>
+                <AppText variant="label" tabular color={vsLast > 0 ? colors.accent.default : colors.text.onInverse}>
                   {weight.format(Math.abs(vsLast))}
                 </AppText>
                 <AppText variant="small" color={colors.text.onInverseSecondary}>
@@ -153,15 +166,15 @@ export default function TreinoRegistrando() {
               label="Carga"
               value={weight.number(draft.weightKg)}
               unit={weight.unit}
-              onDecrease={() => adjustWeight(-1, weight.stepKg)}
-              onIncrease={() => adjustWeight(1, weight.stepKg)}
+              onDecrease={() => draft.adjustWeight(-1, weight.stepKg)}
+              onIncrease={() => draft.adjustWeight(1, weight.stepKg)}
             />
             <Stepper
               label="Repetições"
               value={String(draft.reps)}
               unit="reps"
-              onDecrease={() => adjustReps(-1)}
-              onIncrease={() => adjustReps(1)}
+              onDecrease={() => draft.adjustReps(-1)}
+              onIncrease={() => draft.adjustReps(1)}
             />
           </View>
         </View>
@@ -178,7 +191,11 @@ export default function TreinoRegistrando() {
       <ScrollEdgeFade bottomInset={insets.bottom} />
 
       {resting && (
-        <RestTimerBar remainingLabel={formatCountdown(restEndsAt - now)} bottomInset={insets.bottom} onSkip={skipRest} />
+        <RestTimerBar
+          remainingLabel={formatCountdown(restEndsAt - now)}
+          bottomInset={insets.bottom}
+          onSkip={() => skipRest(sessionId)}
+        />
       )}
 
       <ConfirmAlert
