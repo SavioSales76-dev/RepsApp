@@ -7,6 +7,7 @@ import { colors } from '@/theme';
 
 import migrations from '../../drizzle/migrations';
 import { openDb } from './client';
+import { closeOrphanSessions } from './actions';
 import { seedIfEmpty } from './seed';
 
 type Props = {
@@ -25,6 +26,7 @@ export function DatabaseGate({ children, onReady }: Props) {
       const db = await openDb();
       await migrate(db, migrations);
       seedIfEmpty(db);
+      closeOrphanSessions();
     })().then(
       () => !cancelled && setState('ready'),
       (e: unknown) => !cancelled && setState(e instanceof Error ? e : new Error(String(e))),

@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 
 import { db } from './client';
 import { currentPosition, readActiveSessionId, readPlans, readSession, type Settings } from './queries';
@@ -17,6 +17,8 @@ import {
  * Escritas no banco. Síncronas e curtas (o banco é local e pequeno); as telas atualizam sozinhas
  * pelo listener de mudanças (useDbQuery).
  */
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // ── Configurações ────────────────────────────────────────────────────────
 
@@ -70,9 +72,54 @@ export function updatePlan(planId: number, patch: { name: string; letter: string
   });
 }
 
-/** Apaga a ficha (exclusão lógica: o histórico continua e dá para desfazer). */
+/**
+ * Encerra um treino em andamento: com séries feitas, conclui (fica no histórico);
+ * sem nenhuma, descarta.
+ */
+function endSession(tx: Tx, sessionId: number, now: number) {
+  const logged = tx
+    .select({ id: setLogs.id })
+    .from(setLogs)
+    .where(and(eq(setLogs.sessionId, sessionId), isNull(setLogs.deletedAt)))
+    .limit(1)
+    .get();
+  if (logged) {
+    tx.update(workoutSessions).set({ finishedAt: now, restEndsAt: null }).where(eq(workoutSessions.id, sessionId)).run();
+  } else {
+    tx.delete(setLogs).where(eq(setLogs.sessionId, sessionId)).run();
+    tx.delete(workoutSessions).where(eq(workoutSessions.id, sessionId)).run();
+  }
+}
+
+/**
+ * Apaga a ficha (exclusão lógica: o histórico continua e dá para desfazer). O treino em
+ * andamento dela é encerrado, para não ficar "Continuar treino" de uma ficha que não existe.
+ */
 export function archivePlan(planId: number) {
-  db.update(workoutPlans).set({ archivedAt: Date.now() }).where(eq(workoutPlans.id, planId)).run();
+  const now = Date.now();
+  db.transaction((tx) => {
+    tx.update(workoutPlans).set({ archivedAt: now }).where(eq(workoutPlans.id, planId)).run();
+    const open = tx
+      .select({ id: workoutSessions.id })
+      .from(workoutSessions)
+      .where(and(eq(workoutSessions.planId, planId), isNull(workoutSessions.finishedAt)))
+      .all();
+    for (const s of open) endSession(tx, s.id, now);
+  });
+}
+
+/** Na abertura do app: encerra treinos em andamento de fichas já apagadas. */
+export function closeOrphanSessions() {
+  const now = Date.now();
+  db.transaction((tx) => {
+    const orphans = tx
+      .select({ id: workoutSessions.id })
+      .from(workoutSessions)
+      .innerJoin(workoutPlans, eq(workoutPlans.id, workoutSessions.planId))
+      .where(and(isNull(workoutSessions.finishedAt), isNotNull(workoutPlans.archivedAt)))
+      .all();
+    for (const s of orphans) endSession(tx, s.id, now);
+  });
 }
 
 export function restorePlan(planId: number) {
@@ -82,8 +129,6 @@ export function restorePlan(planId: number) {
 // ── Exercícios da ficha ──────────────────────────────────────────────────
 
 export type ExerciseInput = { name: string; sets: number; reps: number; weightKg: number; restSeconds: number };
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Exercício do catálogo com esse nome (sem diferenciar maiúsculas); cria se não houver. */
 function catalogId(tx: Tx, name: string) {
@@ -170,22 +215,7 @@ export function startSession(planId: number) {
   const now = Date.now();
   return db.transaction((tx) => {
     const activeId = readActiveSessionId();
-    if (activeId != null) {
-      const logged = tx
-        .select({ id: setLogs.id })
-        .from(setLogs)
-        .where(and(eq(setLogs.sessionId, activeId), isNull(setLogs.deletedAt)))
-        .limit(1)
-        .get();
-      if (logged) {
-        tx.update(workoutSessions)
-          .set({ finishedAt: now, restEndsAt: null })
-          .where(eq(workoutSessions.id, activeId))
-          .run();
-      } else {
-        tx.delete(workoutSessions).where(eq(workoutSessions.id, activeId)).run();
-      }
-    }
+    if (activeId != null) endSession(tx, activeId, now);
     return tx.insert(workoutSessions).values({ planId, startedAt: now }).returning({ id: workoutSessions.id }).get().id;
   });
 }

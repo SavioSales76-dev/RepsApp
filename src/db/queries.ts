@@ -291,10 +291,12 @@ export function useActiveSession() {
 export function readTodaySession(now: number) {
   const activeId = readActiveSessionId();
   if (activeId != null) return readSession(activeId);
+  // Concluído hoje, só de ficha que ainda existe.
   const finishedToday = db
     .select({ id: workoutSessions.id })
     .from(workoutSessions)
-    .where(gte(workoutSessions.finishedAt, startOfDay(now)))
+    .innerJoin(workoutPlans, eq(workoutPlans.id, workoutSessions.planId))
+    .where(and(gte(workoutSessions.finishedAt, startOfDay(now)), isNull(workoutPlans.archivedAt)))
     .orderBy(desc(workoutSessions.finishedAt))
     .limit(1)
     .get();

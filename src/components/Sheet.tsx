@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { X } from 'lucide-react-native';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  useAnimatedKeyboard,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -32,11 +33,17 @@ const EXIT_MS = 240;
 /** Arrastar além disso (ou rápido) fecha. */
 const CLOSE_DISTANCE = 120;
 const CLOSE_VELOCITY = 800;
+/** Puxar para cima além disso (ou rápido) expande até quase a tela toda; para baixo, recolhe. */
+const RESIZE_DISTANCE = 50;
+const RESIZE_VELOCITY = 500;
+const resizeSpring = { damping: 40, stiffness: 380 };
 
 /**
  * Folha flutuante usada como rota (modal transparente): margem 8, base em 8 + inset, raio 47,
  * puxador, título e fechar. Fundo escurece a 40%. Fecha pelo X, toque fora, arrasto para baixo
  * e botão voltar do Android, sempre com a animação de saída antes de voltar a rota.
+ * Arrastar o topo para cima (ou tocar no puxador) expande até quase a tela toda. Com o teclado
+ * aberto, a folha fica sempre acima dele; se não couber, encolhe e o conteúdo rola.
  */
 export function Sheet({ title, gap = 20, children }: Props) {
   const insets = useSafeAreaInsets();
@@ -50,11 +57,25 @@ export function Sheet({ title, gap = 20, children }: Props) {
   const shown = useSharedValue(false);
   const closing = useSharedValue(false);
   const touchY = useSharedValue(0);
+  const [expanded, setExpanded] = useState(false);
+  const expandedSV = useSharedValue(false);
+  // Troca de tamanho pedida: o próximo onLayout compensa o salto e anima até o lugar.
+  const resizing = useSharedValue(false);
+  const keyboard = useAnimatedKeyboard();
 
   // Entrada: só depois de medir a altura, para começar inteira abaixo da tela.
   const onLayout = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
+    const previous = height;
     setHeight(h);
+    if (resizing.value && previous > 0) {
+      // A base fica no lugar e o topo salta; desloca pela diferença e anima de volta, para a
+      // folha parecer crescer (ou encolher) a partir de onde o dedo soltou.
+      resizing.value = false;
+      offset.value = offset.value + (h - previous);
+      offset.value = reduceMotion ? 0 : withSpring(0, resizeSpring);
+      return;
+    }
     if (shown.value) return;
     shown.value = true;
     dim.value = withTiming(1, { duration: ENTER_MS, easing: motion.easeOut });
@@ -66,7 +87,7 @@ export function Sheet({ title, gap = 20, children }: Props) {
     }
   };
 
-  const close = useCallback(() => {
+  const close = () => {
     if (closing.value) return;
     closing.value = true;
     const done = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -78,15 +99,27 @@ export function Sheet({ title, gap = 20, children }: Props) {
         scheduleOnRN(done),
       );
     }
-  }, [closing, dim, opacity, offset, height, insets.bottom, reduceMotion]);
+  };
 
+  const setSize = (next: boolean) => {
+    if (next === expandedSV.value) return;
+    resizing.value = true;
+    expandedSV.value = next;
+    setExpanded(next);
+  };
+
+  // O botão voltar chama sempre a versão mais nova de close (ela depende da altura medida).
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
+      closeRef.current();
       return true;
     });
     return () => sub.remove();
-  }, [close]);
+  }, []);
 
   // Arrasto pelo topo (puxador e título). Mede pelo absoluteY: no web o translationY zera ao ativar.
   const drag = Gesture.Pan()
@@ -96,20 +129,31 @@ export function Sheet({ title, gap = 20, children }: Props) {
     .onUpdate((e) => {
       if (closing.value) return;
       const dy = e.absoluteY - touchY.value;
-      // Para cima resiste (borracha); para baixo segue o dedo.
-      offset.value = dy > 0 ? dy : dy / 6;
+      // Para baixo segue o dedo. Para cima resiste: menos quando ainda dá para expandir.
+      offset.set(dy > 0 ? dy : dy / (expandedSV.value ? 6 : 3));
     })
     .onEnd((e) => {
       if (closing.value) return;
-      if (offset.value > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY) {
+      const dy = offset.value;
+      const up = dy < -RESIZE_DISTANCE / 3 || e.velocityY < -RESIZE_VELOCITY;
+      const down = dy > RESIZE_DISTANCE || e.velocityY > RESIZE_VELOCITY;
+      if (!expandedSV.value && up) {
+        scheduleOnRN(setSize, true);
+      } else if (expandedSV.value && down && dy < CLOSE_DISTANCE * 2 && e.velocityY < CLOSE_VELOCITY * 2) {
+        scheduleOnRN(setSize, false);
+      } else if (dy > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY) {
         scheduleOnRN(close);
       } else {
         // Volta com mola; o impulso do gesto pode dar um quique leve.
-        offset.value = withSpring(0, { damping: 26, stiffness: 300, velocity: e.velocityY });
+        offset.set(withSpring(0, { damping: 26, stiffness: 300, velocity: e.velocityY }));
       }
     });
 
   const dimStyle = useAnimatedStyle(() => ({ opacity: dim.value }));
+  // Espaço do teclado abaixo da folha (o inset da base já está no padding do quadro).
+  const keyboardStyle = useAnimatedStyle(() => ({
+    height: Math.max(0, keyboard.height.value - insets.bottom),
+  }));
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateY: offset.value }],
@@ -127,10 +171,16 @@ export function Sheet({ title, gap = 20, children }: Props) {
         <Animated.View
           accessibilityViewIsModal
           onLayout={onLayout}
-          style={[styles.sheet, sheetStyle]}>
+          style={[styles.sheet, expanded && styles.sheetExpanded, sheetStyle]}>
           <GestureDetector gesture={drag}>
             <View style={[styles.top, { gap }]}>
-              <View style={styles.grabber} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={expanded ? 'Recolher folha' : 'Expandir folha'}
+                hitSlop={{ top: 8, bottom: 8, left: 24, right: 24 }}
+                onPress={() => setSize(!expanded)}>
+                <View style={styles.grabber} />
+              </Pressable>
               <View style={styles.header}>
                 <AppText variant="h2" accessibilityRole="header">
                   {title}
@@ -156,6 +206,7 @@ export function Sheet({ title, gap = 20, children }: Props) {
             {children}
           </ScrollView>
         </Animated.View>
+        <Animated.View style={keyboardStyle} />
       </View>
     </View>
   );
@@ -184,6 +235,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg.card,
     boxShadow: '0px -4px 40px rgba(0,0,0,0.2)',
     overflow: 'hidden',
+  },
+  sheetExpanded: {
+    flexGrow: 1,
   },
   top: {
     alignItems: 'center',

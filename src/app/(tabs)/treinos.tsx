@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
 import { ButtonPrimary } from '@/components/ButtonPrimary';
+import { EmptyPlanRow } from '@/components/EmptyRow';
 import { IconButton } from '@/components/IconButton';
 import { PressableScale } from '@/components/PressableScale';
 import { WorkoutPlanCard } from '@/components/WorkoutPlanCard';
@@ -28,7 +29,9 @@ export default function Treinos() {
 
   // Treino de hoje: a sessão de hoje (em andamento ou concluída); sem ela, o próximo do rodízio.
   const today = (session && plans.find((p) => p.id === session.planId)) ?? nextPlan(plans);
-  const next = today ? rotationAfter(plans, today.id) : [];
+  // Todas as fichas na ordem do rodízio a partir da de hoje: cada uma sempre tem uma linha para
+  // abrir, editar ou apagar (com uma ficha só, ela não fica escondida no card de hoje).
+  const list = today ? [today, ...rotationAfter(plans, today.id)] : plans;
   const total = today ? today.exercises.reduce((n, e) => n + e.sets, 0) : 0;
   const finished = session?.finishedAt != null;
 
@@ -114,10 +117,19 @@ export default function Treinos() {
         </View>
       )}
 
-      {next.length > 0 && (
+      {plans.length === 0 && (
         <View style={styles.next}>
-          <AppText variant="h3">Próximas</AppText>
-          {next.map((p) => (
+          <EmptyPlanRow onAdd={() => router.push('/ficha/editar')} />
+          <AppText variant="small" color={colors.text.secondary}>
+            Monte sua primeira ficha com os exercícios que você faz. As próximas seguem em rodízio.
+          </AppText>
+        </View>
+      )}
+
+      {list.length > 0 && (
+        <View style={styles.next}>
+          <AppText variant="h3">Fichas</AppText>
+          {list.map((p) => (
             <WorkoutPlanCard
               key={p.id}
               letra={p.letter}

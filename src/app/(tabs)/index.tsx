@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
+import { EmptyPlans } from '@/components/EmptyPlans';
 import { MealsCard } from '@/components/MealsCard';
 import { MetricCard } from '@/components/MetricCard';
 import { PressableScale } from '@/components/PressableScale';
@@ -117,12 +118,7 @@ export default function Hoje() {
       {card ? (
         <TodayWorkoutCard {...card} />
       ) : (
-        <View style={styles.empty}>
-          <AppText variant="h3">Nenhuma ficha</AppText>
-          <AppText variant="small" color={colors.text.secondary}>
-            Crie uma ficha em Treinos para começar.
-          </AppText>
-        </View>
+        <EmptyPlans />
       )}
 
       <View style={styles.metrics}>
@@ -153,6 +149,7 @@ export default function Hoje() {
           </PressableScale>
         }
         meals={meals}
+        onAdd={() => router.push('/refeicao/nova')}
       />
     </ScrollView>
   );
@@ -185,12 +182,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.full,
     backgroundColor: colors.bg.inverse,
-  },
-  empty: {
-    gap: 4,
-    padding: space.cardPadding,
-    borderRadius: radius.card,
-    backgroundColor: colors.bg.card,
   },
   metrics: {
     flexDirection: 'row',

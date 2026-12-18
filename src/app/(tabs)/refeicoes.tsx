@@ -154,6 +154,7 @@ export default function Refeicoes() {
           )
         }
         meals={dayMeals}
+        onAdd={() => router.push({ pathname: '/refeicao/nova', params: { dia: String(selected.getTime()) } })}
       />
     </ScrollView>
   );

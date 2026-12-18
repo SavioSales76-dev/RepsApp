@@ -7,6 +7,7 @@ import type { Meal } from '@/db/queries';
 import { colors, radius, space } from '@/theme';
 
 import { AppText } from './AppText';
+import { EmptyMealRow } from './EmptyRow';
 import { MealRow } from './MealRow';
 import { Reveal } from './Reveal';
 
@@ -15,6 +16,8 @@ type Props = {
   /** Texto ou link à direita do título. */
   accessory?: ReactNode;
   meals: Meal[];
+  /** Sem refeições, mostra o esqueleto de uma linha com este botão de adicionar. */
+  onAdd?: () => void;
 };
 
 /**
@@ -22,7 +25,7 @@ type Props = {
  * As refeições que já estavam ao abrir aparecem paradas; as registradas depois entram com
  * transição. Para trocar de dia, remonte o card (`key`). Tocar numa refeição abre a edição.
  */
-export function MealsCard({ title, accessory, meals }: Props) {
+export function MealsCard({ title, accessory, meals, onAdd }: Props) {
   const [initialIds] = useState(() => new Set(meals.map((m) => m.id)));
   return (
     <View style={styles.root}>
@@ -31,11 +34,14 @@ export function MealsCard({ title, accessory, meals }: Props) {
         {accessory}
       </View>
 
-      {meals.length === 0 && (
-        <AppText variant="small" color={colors.text.secondary}>
-          Nenhuma refeição registrada.
-        </AppText>
-      )}
+      {meals.length === 0 &&
+        (onAdd ? (
+          <EmptyMealRow onAdd={onAdd} />
+        ) : (
+          <AppText variant="small" color={colors.text.secondary}>
+            Nenhuma refeição registrada.
+          </AppText>
+        ))}
 
       {meals.map((meal, i) => {
         return (
