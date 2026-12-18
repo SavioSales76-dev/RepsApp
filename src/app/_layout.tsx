@@ -1,0 +1,51 @@
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { colors } from '@/theme/colors';
+import { fontAssets } from '@/theme/fonts';
+
+SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const ready = fontsLoaded || fontError != null;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
+
+  if (!ready) return null;
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.bg.page },
+          }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="perfil" />
+          <Stack.Screen name="ficha/[id]" />
+          <Stack.Screen name="treino/[sessaoId]/index" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="treino/[sessaoId]/concluido" options={{ gestureEnabled: false }} />
+          {/* Folhas: modais transparentes. O botão voltar do Android já as fecha. */}
+          <Stack.Screen
+            name="registrar"
+            options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+          />
+          <Stack.Screen
+            name="refeicao/nova"
+            options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+          />
+        </Stack>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
