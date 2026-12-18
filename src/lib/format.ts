@@ -1,0 +1,74 @@
+const weekdays = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
+const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false });
+const integerFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const decimalFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+/** "Quinta, 17 de dezembro" */
+export function formatDayLong(date: Date) {
+  return `${weekdays[date.getDay()]}, ${date.getDate()} de ${monthFormat.format(date)}`;
+}
+
+/** "08:10" */
+export function formatTime(date: Date) {
+  return timeFormat.format(date);
+}
+
+/** "2.180" */
+export function formatInteger(value: number) {
+  return integerFormat.format(value);
+}
+
+/** "62,5" */
+export function formatDecimal(value: number) {
+  return decimalFormat.format(value);
+}
+
+/** "62,5 kg" */
+export function formatKg(value: number) {
+  return `${formatDecimal(value)} kg`;
+}
+
+/** "Bom dia" / "Boa tarde" / "Boa noite" */
+export function greetingFor(date: Date) {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+const weekdaysLower = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const monthShort = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "quinta, 17 dez" (no meio de frase) */
+export function formatDayShort(date: Date) {
+  return `${weekdaysLower[date.getDay()]}, ${date.getDate()} ${monthShort[date.getMonth()]}`;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Tempo decorrido: "32:10" ou "1:05:10" */
+export function formatElapsed(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/** Contagem regressiva: "1:24" */
+export function formatCountdown(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${pad(total % 60)}`;
+}
+
+/** "52 min" */
+export function formatMinutes(ms: number) {
+  return `${Math.max(1, Math.round(ms / 60000))} min`;
+}
+
+/** "+2,5 kg" */
+export function formatKgDelta(value: number) {
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatKg(Math.abs(value))}`;
+}
