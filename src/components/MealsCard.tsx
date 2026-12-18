@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -19,7 +20,7 @@ type Props = {
 /**
  * Card com a lista de refeições de um dia, separadores a partir do texto.
  * As refeições que já estavam ao abrir aparecem paradas; as registradas depois entram com
- * transição. Para trocar de dia, remonte o card (`key`).
+ * transição. Para trocar de dia, remonte o card (`key`). Tocar numa refeição abre a edição.
  */
 export function MealsCard({ title, accessory, meals }: Props) {
   const [initialIds] = useState(() => new Set(meals.map((m) => m.id)));
@@ -48,6 +49,7 @@ export function MealsCard({ title, accessory, meals }: Props) {
               name={meal.name}
               detail={formatTime(new Date(meal.eatenAt))}
               kcalLabel={`${formatInteger(meal.kcal)} kcal`}
+              onPress={() => router.push({ pathname: '/refeicao/nova', params: { id: String(meal.id) } })}
             />
           </Reveal>
         );

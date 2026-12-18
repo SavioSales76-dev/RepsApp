@@ -397,6 +397,33 @@ export function useMealsSince(from: number) {
   return useDbQuery(() => readMeals(from, Number.MAX_SAFE_INTEGER), ['meals'], [from]);
 }
 
+/** Uma refeição pelo id (para editar). */
+export function readMeal(id: number): Meal | null {
+  return (
+    db
+      .select({ id: meals.id, name: meals.name, eatenAt: meals.eatenAt, kcal: meals.kcal, proteinG: meals.proteinG })
+      .from(meals)
+      .where(and(eq(meals.id, id), isNull(meals.deletedAt)))
+      .get() ?? null
+  );
+}
+
+// ── Catálogo de exercícios ──────────────────────────────────────────────
+
+/** Exercícios do catálogo, em ordem alfabética. */
+export function readCatalog(): { id: number; name: string }[] {
+  return db
+    .select({ id: exercises.id, name: exercises.name })
+    .from(exercises)
+    .where(isNull(exercises.archivedAt))
+    .orderBy(asc(exercises.name))
+    .all();
+}
+
+export function useCatalog() {
+  return useDbQuery(readCatalog, ['exercises']);
+}
+
 export function readFrequent(): FrequentMeal[] {
   return db
     .select({

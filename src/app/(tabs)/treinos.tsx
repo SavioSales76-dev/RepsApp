@@ -10,7 +10,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { WorkoutPlanCard } from '@/components/WorkoutPlanCard';
 import { formatLastDone, plural } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
-import { createPlan, startSession } from '@/db/actions';
+import { startSession } from '@/db/actions';
 import { nextPlan, rotationAfter, usePlans, useSettings, useTodaySession } from '@/db/queries';
 import { useNow } from '@/lib/useNow';
 import { colors, radius, space } from '@/theme';
@@ -66,7 +66,7 @@ export default function Treinos() {
           </AppText>
           <AppText variant="h1">Treinos</AppText>
         </View>
-        <IconButton icon={Plus} accessibilityLabel="Nova ficha" onPress={() => openPlan(createPlan())} />
+        <IconButton icon={Plus} accessibilityLabel="Nova ficha" onPress={() => router.push('/ficha/editar')} />
       </View>
 
       {today && (

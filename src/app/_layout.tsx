@@ -6,11 +6,19 @@ import { useCallback } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { UndoToast } from '@/components/UndoToast';
 import { DatabaseGate } from '@/db/DatabaseGate';
 import { colors } from '@/theme/colors';
 import { fontAssets } from '@/theme/fonts';
 
 SplashScreen.preventAutoHideAsync();
+
+/** Folhas: modais transparentes. O botão voltar do Android já as fecha. */
+const sheetOptions = {
+  presentation: 'transparentModal',
+  animation: 'fade',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const;
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
@@ -55,15 +63,11 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: 'transparent' },
               }}
             />
-            <Stack.Screen
-              name="meta/[campo]"
-              options={{
-                presentation: 'transparentModal',
-                animation: 'fade',
-                contentStyle: { backgroundColor: 'transparent' },
-              }}
-            />
+            <Stack.Screen name="meta/[campo]" options={sheetOptions} />
+            <Stack.Screen name="ficha/editar" options={sheetOptions} />
+            <Stack.Screen name="exercicio/[id]" options={sheetOptions} />
           </Stack>
+          <UndoToast />
         </DatabaseGate>
       </SafeAreaProvider>
     </GestureHandlerRootView>

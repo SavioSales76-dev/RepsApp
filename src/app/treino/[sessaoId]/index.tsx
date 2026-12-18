@@ -15,12 +15,13 @@ import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { SetProgress } from '@/components/SetProgress';
 import { SetsCard, type SetRowData } from '@/components/SetsCard';
 import { Stepper } from '@/components/Stepper';
-import { logSet, skipRest } from '@/db/actions';
+import { logSet, skipRest, undoSet } from '@/db/actions';
 import { currentPosition, useSession } from '@/db/queries';
 import { formatCountdown, formatElapsed } from '@/lib/format';
 import { useWeight } from '@/lib/weight';
 import { useNow } from '@/lib/useNow';
 import { useScreenAwake } from '@/lib/useScreenAwake';
+import { showToast, useToast } from '@/stores/toastStore';
 import { useDraft } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
@@ -93,9 +94,13 @@ export default function TreinoRegistrando() {
 
   const register = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const result = logSet(sessionId, draft.weightKg, draft.reps);
-    if (result === 'finished') {
+    const { status, logId } = logSet(sessionId, draft.weightKg, draft.reps);
+    if (status === 'finished') {
+      useToast.getState().hide();
       router.replace({ pathname: '/treino/[sessaoId]/concluido', params: { sessaoId: String(sessionId) } });
+    } else if (logId != null) {
+      // Errou a carga ou as reps: desfazer volta a série para editar.
+      showToast('Série registrada', () => undoSet(sessionId, logId));
     }
   };
 

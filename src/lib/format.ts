@@ -73,8 +73,8 @@ export function formatKgDelta(value: number) {
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatKg(Math.abs(value))}`;
 }
 
-const weekdaysShort = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const weekdayInitials = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+export const weekdaysShort = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+export const weekdayInitials = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
 /** "Q" (inicial do dia da semana) */
 export function weekdayInitial(date: Date) {

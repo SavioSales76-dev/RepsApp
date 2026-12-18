@@ -4,20 +4,28 @@ import { StyleSheet, View } from 'react-native';
 import { colors, radius } from '@/theme';
 
 import { AppText } from './AppText';
+import { PressableScale } from './PressableScale';
 
 type Props = {
   ordem: number;
   nome: string;
   detalhe: string;
+  /** Tocar abre a edição (segurar continua reordenando). */
+  onPress?: () => void;
 };
 
 /** Altura fixa: a lista reordenável calcula as posições por ela. */
 export const EXERCISE_ROW_HEIGHT = 76;
 
 /** Exercício dentro da ficha (Figma 29:427). Arrastar reordena (ver SortableList). */
-export function ExerciseRow({ ordem, nome, detalhe }: Props) {
+export function ExerciseRow({ ordem, nome, detalhe, onPress }: Props) {
   return (
-    <View style={styles.root}>
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={`${nome}, ${detalhe}`}
+      accessibilityHint="Editar exercício"
+      onPress={onPress}
+      style={styles.root}>
       <View style={styles.index}>
         <AppText variant="label" tabular>
           {ordem}
@@ -34,7 +42,7 @@ export function ExerciseRow({ ordem, nome, detalhe }: Props) {
       <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no">
         <GripVertical size={20} strokeWidth={1.75} color={colors.text.primary} />
       </View>
-    </View>
+    </PressableScale>
   );
 }
 

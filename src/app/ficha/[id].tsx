@@ -46,7 +46,7 @@ export default function Ficha() {
 
   const chips = [
     plural(plan.exercises.length, 'exercício', 'exercícios'),
-    `~${estimateMinutes(plan)} min`,
+    ...(plan.exercises.length > 0 ? [`~${estimateMinutes(plan)} min`] : []),
     ...(plan.weekdays.length > 0 ? [formatWeekdays(plan.weekdays)] : []),
   ];
 
@@ -67,7 +67,11 @@ export default function Ficha() {
             <ChevronLeft size={22} strokeWidth={2} color={colors.text.primary} />
             <AppText variant="label">Treinos</AppText>
           </PressableScale>
-          <IconButton icon={Ellipsis} accessibilityLabel="Mais opções" />
+          <IconButton
+            icon={Ellipsis}
+            accessibilityLabel="Editar ficha"
+            onPress={() => router.push({ pathname: '/ficha/editar', params: { id: String(plan.id) } })}
+          />
         </View>
 
         <View style={styles.header}>
@@ -112,6 +116,7 @@ export default function Ficha() {
             onMove={(from, to) => moveExercise(plan.id, from, to)}
             renderItem={(e, i) => (
               <ExerciseRow
+                onPress={() => router.push({ pathname: '/exercicio/[id]', params: { id: String(e.id) } })}
                 ordem={i + 1}
                 nome={e.name}
                 detalhe={[
@@ -123,7 +128,18 @@ export default function Ficha() {
             )}
           />
 
-          <PressableScale accessibilityRole="button" style={styles.add}>
+          {plan.exercises.length === 0 && (
+            <AppText variant="small" color={colors.text.secondary}>
+              Adicione os exercícios na ordem em que você faz.
+            </AppText>
+          )}
+
+          <PressableScale
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({ pathname: '/exercicio/[id]', params: { id: 'novo', ficha: String(plan.id) } })
+            }
+            style={styles.add}>
             <Plus size={20} strokeWidth={1.75} color={colors.text.secondary} />
             <AppText variant="label" color={colors.text.secondary}>
               Adicionar exercício

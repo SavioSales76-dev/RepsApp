@@ -1,17 +1,19 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Clock } from 'lucide-react-native';
-import { useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { ButtonPrimary } from '@/components/ButtonPrimary';
+import { DestructiveButton, Field, Input, type InputRef } from '@/components/Form';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { Switch } from '@/components/Switch';
 import { formatTime } from '@/lib/format';
-import { saveMeal } from '@/db/actions';
-import { useFrequentMeals } from '@/db/queries';
+import { deleteMeal, restoreMeal, saveMeal, updateMeal } from '@/db/actions';
+import { readMeal, useFrequentMeals } from '@/db/queries';
+import { showToast } from '@/stores/toastStore';
 import { colors, radius, typography } from '@/theme';
 
 /** "16:00" → minutos do dia; `null` se inválido. */
@@ -32,31 +34,32 @@ function maskTime(text: string) {
 /** Largura média de um dígito em Unbounded Bold 24. */
 const DIGIT_WIDTH = 19;
 
-type InputRef = ComponentRef<typeof TextInput>;
-
 const onlyDigits = (text: string) => text.replace(/\D/g, '').slice(0, 4);
 
 /**
  * Folha "Nova refeição" (Figma 28:324). Com `dia`, registra no dia escolhido em Refeições;
- * sem parâmetros, hoje. O horário começa no atual.
+ * sem parâmetros, hoje. O horário começa no atual. Com `id`, edita ou apaga a refeição.
  */
 export default function NovaRefeicao() {
-  const params = useLocalSearchParams<{ dia?: string }>();
+  const params = useLocalSearchParams<{ dia?: string; id?: string }>();
   const frequent = useFrequentMeals();
 
   // Só lê os parâmetros na abertura.
   const [initial] = useState(() => {
+    const editing = params.id ? readMeal(Number(params.id)) : null;
+    if (editing) return { day: new Date(editing.eatenAt), editing };
     const now = new Date();
     const day = params.dia ? new Date(Number(params.dia)) : now;
     day.setHours(now.getHours(), now.getMinutes(), 0, 0);
-    return { day };
+    return { day, editing: null };
   });
+  const { editing } = initial;
 
   const [frequentId, setFrequentId] = useState<number | null>(null);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(editing?.name ?? '');
   const [time, setTime] = useState(formatTime(initial.day));
-  const [kcal, setKcal] = useState('');
-  const [protein, setProtein] = useState('');
+  const [kcal, setKcal] = useState(editing ? String(editing.kcal) : '');
+  const [protein, setProtein] = useState(editing ? String(editing.proteinG) : '');
   const [saveAsFrequent, setSaveAsFrequent] = useState(false);
 
   const timeRef = useRef<InputRef>(null);
@@ -88,20 +91,34 @@ export default function NovaRefeicao() {
     if (!canSave || minutes == null) return;
     const eatenAt = new Date(initial.day);
     eatenAt.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-    saveMeal({
+    const values = {
       name: name.trim(),
       eatenAt: eatenAt.getTime(),
       kcal: Number(kcal),
       proteinG: Number(protein || 0),
-      frequentId: stillChosen ? chosen.id : undefined,
-      saveAsFrequent: saveAsFrequent && !stillChosen && !isAlreadyFrequent,
-    });
+    };
+    if (editing) {
+      updateMeal(editing.id, values);
+    } else {
+      saveMeal({
+        ...values,
+        frequentId: stillChosen ? chosen.id : undefined,
+        saveAsFrequent: saveAsFrequent && !stillChosen && !isAlreadyFrequent,
+      });
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.back();
   };
 
+  const remove = () => {
+    if (!editing) return;
+    deleteMeal(editing.id);
+    router.back();
+    showToast('Refeição apagada', () => restoreMeal(editing.id));
+  };
+
   return (
-    <Sheet title="Nova refeição" gap={18}>
+    <Sheet title={editing ? 'Editar refeição' : 'Nova refeição'} gap={18}>
       {frequent.length > 0 && (
         <View style={styles.field}>
           <AppText variant="small" color={colors.text.secondary}>
@@ -192,7 +209,7 @@ export default function NovaRefeicao() {
         </Field>
       </View>
 
-      {!stillChosen && !isAlreadyFrequent && (
+      {!editing && !stillChosen && !isAlreadyFrequent && (
         <View style={styles.toggle}>
           <View style={styles.flex}>
             <AppText variant="body">Salvar como frequente</AppText>
@@ -204,33 +221,14 @@ export default function NovaRefeicao() {
         </View>
       )}
 
-      <ButtonPrimary label="Salvar refeição" tamanho="medio" disabled={!canSave} onPress={save} />
+      <ButtonPrimary
+        label={editing ? 'Salvar' : 'Salvar refeição'}
+        tamanho="medio"
+        disabled={!canSave}
+        onPress={save}
+      />
+      {editing && <DestructiveButton label="Apagar refeição" onPress={remove} />}
     </Sheet>
-  );
-}
-
-function Field({ label, children, style }: { label: string; children: React.ReactNode; style?: object }) {
-  return (
-    <View style={[styles.field, style]}>
-      <AppText variant="small" color={colors.text.secondary}>
-        {label}
-      </AppText>
-      {children}
-    </View>
-  );
-}
-
-function Input({ bare, style, ref, ...props }: TextInputProps & { bare?: boolean; ref?: React.Ref<InputRef> }) {
-  return (
-    <TextInput
-      ref={ref}
-      placeholderTextColor={colors.text.secondary}
-      selectionColor={colors.accent.strong}
-      cursorColor={colors.accent.strong}
-      underlineColorAndroid="transparent"
-      style={[typography.body, styles.text, !bare && styles.input, style]}
-      {...props}
-    />
   );
 }
 

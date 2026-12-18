@@ -12,12 +12,20 @@ type Props = {
   /** Texto à direita ("520 kcal"). Sem ele, a linha mostra o botão "Registrar". */
   kcalLabel?: string;
   onRegister?: () => void;
+  /** Tocar na linha (editar a refeição). */
+  onPress?: () => void;
 };
 
 /** Linha de refeição. Área de toque ≥ 44. */
-export function MealRow({ name, detail, kcalLabel, onRegister }: Props) {
+export function MealRow({ name, detail, kcalLabel, onRegister, onPress }: Props) {
   return (
-    <View style={styles.root}>
+    <PressableScale
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityHint={onPress ? 'Editar refeição' : undefined}
+      disabled={!onPress}
+      hitSlop={2}
+      onPress={onPress}
+      style={styles.root}>
       <View style={styles.icon}>
         <Utensils size={20} strokeWidth={1.75} color={colors.text.primary} />
       </View>
@@ -45,7 +53,7 @@ export function MealRow({ name, detail, kcalLabel, onRegister }: Props) {
           </AppText>
         </PressableScale>
       )}
-    </View>
+    </PressableScale>
   );
 }
 
