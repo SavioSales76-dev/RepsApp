@@ -12,10 +12,10 @@ import { MetricCard } from '@/components/MetricCard';
 import { PressableScale } from '@/components/PressableScale';
 import { QuickMeal } from '@/components/QuickMeal';
 import { formatDayLong, formatInteger, weekdayInitial } from '@/lib/format';
-import { mockHome } from '@/lib/mockHome';
 import { useNow } from '@/lib/useNow';
 import { dayTotals, isSameDay, mealsOfDay, useMealsStore } from '@/stores/mealsStore';
-import { colors, radius, space } from '@/theme';
+import { useSettingsStore } from '@/stores/settingsStore';
+import { colors, space } from '@/theme';
 
 /** Espaço que o menu flutuante ocupa (64) + distância da base (16) + folga. */
 const TAB_BAR_CLEARANCE = 64 + 16 + 60;
@@ -40,7 +40,7 @@ export default function Refeicoes() {
   const today = new Date(now);
   const [selected, setSelected] = useState(() => new Date(now));
   const { meals, frequent, addFrequent } = useMealsStore();
-  const { goals } = mockHome;
+  const goals = { proteinG: useSettingsStore((s) => s.proteinGoalG), kcal: useSettingsStore((s) => s.kcalGoal) };
 
   const isToday = isSameDay(selected, today);
   const dayMeals = mealsOfDay(meals, selected);
@@ -65,7 +65,8 @@ export default function Refeicoes() {
           </AppText>
           <AppText variant="h1">Refeições</AppText>
         </View>
-        <IconButton icon={Plus} accessibilityLabel="Nova refeição" onPress={() => router.push('/refeicao/nova')} />
+        <IconButton icon={Plus} accessibilityLabel="Nova refeição" onPress={() => router.push({ pathname: '/refeicao/nova', params: { dia: String(selected.getTime()) } })}
+        />
       </View>
 
       <View style={styles.week} accessibilityRole="tablist">
@@ -148,7 +149,7 @@ export default function Refeicoes() {
         }
         meals={dayMeals}
         now={now}
-        onRegister={() => router.push('/refeicao/nova')}
+        onRegister={(meal) => router.push({ pathname: '/refeicao/nova', params: { pendente: meal.id } })}
       />
     </ScrollView>
   );

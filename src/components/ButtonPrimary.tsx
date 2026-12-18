@@ -15,22 +15,33 @@ type Props = {
   tamanho?: keyof typeof heights;
   iconeEsquerda?: LucideIcon;
   iconeDireita?: LucideIcon;
+  /** Desativado: trilho cinza e texto secundário (sem opacity sobre a cor sólida). */
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-export function ButtonPrimary({ label, onPress, tamanho = 'grande', iconeEsquerda: Left, iconeDireita: Right, style }: Props) {
+export function ButtonPrimary({ label, onPress, tamanho = 'grande', iconeEsquerda: Left, iconeDireita: Right, disabled, style }: Props) {
+  const fg = disabled ? colors.text.secondary : colors.text.onAccent;
   return (
-    <PressableScale accessibilityRole="button" onPress={onPress} style={[styles.root, { height: heights[tamanho] }, style]}>
-      {Left && <Left size={20} strokeWidth={1.75} color={colors.text.onAccent} />}
-      <AppText variant="h3" color={colors.text.onAccent} numberOfLines={1}>
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.root, { height: heights[tamanho] }, disabled && styles.disabled, style]}>
+      {Left && <Left size={20} strokeWidth={1.75} color={fg} />}
+      <AppText variant="h3" color={fg} numberOfLines={1}>
         {label}
       </AppText>
-      {Right && <Right size={20} strokeWidth={1.75} color={colors.text.onAccent} />}
+      {Right && <Right size={20} strokeWidth={1.75} color={fg} />}
     </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
+  disabled: {
+    backgroundColor: colors.fill.track,
+  },
   root: {
     flexDirection: 'row',
     alignItems: 'center',

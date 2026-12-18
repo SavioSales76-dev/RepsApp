@@ -44,6 +44,10 @@ export default function RootLayout() {
             name="refeicao/nova"
             options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
           />
+          <Stack.Screen
+            name="meta/[campo]"
+            options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+          />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>

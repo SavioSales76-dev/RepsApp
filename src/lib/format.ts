@@ -116,3 +116,23 @@ export function formatRest(seconds: number) {
 export function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "Hoje", "Ontem", "Sábado" (até 6 dias), senão "12 de nov." */
+export function formatRelativeDay(at: number, now = Date.now()) {
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  if (days <= 0) return 'Hoje';
+  if (days === 1) return 'Ontem';
+  if (days < 7) return weekdays[new Date(at).getDay()];
+  return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(at);
+}
+
+/** "+12%", "−8%" */
+export function formatPercentDelta(ratio: number) {
+  const pct = Math.round(ratio * 100);
+  return `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}%`;
+}
+
+/** "dez" */
+export function formatMonthShort(date: Date) {
+  return new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(date).replace('.', '');
+}

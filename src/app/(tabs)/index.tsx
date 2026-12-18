@@ -7,10 +7,11 @@ import { MealsCard } from '@/components/MealsCard';
 import { MetricCard } from '@/components/MetricCard';
 import { PressableScale } from '@/components/PressableScale';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
-import { formatDayLong, formatInteger, formatKg, greetingFor } from '@/lib/format';
-import { mockHome } from '@/lib/mockHome';
+import { formatDayLong, formatInteger, greetingFor } from '@/lib/format';
+import { useWeight } from '@/lib/weight';
 import { useNow } from '@/lib/useNow';
 import { dayTotals, mealsOfDay, useMealsStore } from '@/stores/mealsStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { currentPosition, useWorkoutStore } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
@@ -18,10 +19,12 @@ import { colors, radius, space } from '@/theme';
 const TAB_BAR_CLEARANCE = 64 + 16 + 60;
 
 export default function Hoje() {
+  const weight = useWeight();
   const insets = useSafeAreaInsets();
   const nowMs = useNow(60_000);
   const now = new Date(nowMs);
-  const { userName, goals } = mockHome;
+  const userName = useSettingsStore((s) => s.userName);
+  const goals = { proteinG: useSettingsStore((s) => s.proteinGoalG), kcal: useSettingsStore((s) => s.kcalGoal) };
   const allMeals = useMealsStore((s) => s.meals);
   const todayMeals = mealsOfDay(allMeals, now);
   const totals = dayTotals(todayMeals);
@@ -73,7 +76,7 @@ export default function Hoje() {
             ? {
                 exercise: nextExercise.name,
                 scheme: `${nextExercise.sets} × ${workout.draft.reps}`,
-                weightLabel: formatKg(workout.draft.weightKg),
+                weightLabel: weight.format(workout.draft.weightKg),
               }
             : undefined
         }
@@ -115,7 +118,7 @@ export default function Hoje() {
         }
         meals={meals}
         now={nowMs}
-        onRegister={() => router.push('/refeicao/nova')}
+        onRegister={(meal) => router.push({ pathname: '/refeicao/nova', params: { pendente: meal.id } })}
       />
     </ScrollView>
   );

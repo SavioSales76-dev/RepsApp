@@ -14,7 +14,8 @@ import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { SetProgress } from '@/components/SetProgress';
 import { SetsCard, type SetRowData } from '@/components/SetsCard';
 import { Stepper } from '@/components/Stepper';
-import { formatCountdown, formatDecimal, formatElapsed, formatKg } from '@/lib/format';
+import { formatCountdown, formatElapsed} from '@/lib/format';
+import { useWeight } from '@/lib/weight';
 import { useNow } from '@/lib/useNow';
 import { useScreenAwake } from '@/lib/useScreenAwake';
 import { currentPosition, useWorkoutStore } from '@/stores/workoutStore';
@@ -23,6 +24,7 @@ import { colors, radius, space } from '@/theme';
 const BOTTOM_CLEARANCE = 64 + 16 + 60;
 
 export default function TreinoRegistrando() {
+  const weight = useWeight();
   useScreenAwake('treino');
   const insets = useSafeAreaInsets();
   const [confirmExit, setConfirmExit] = useState(false);
@@ -58,15 +60,15 @@ export default function TreinoRegistrando() {
 
   const rows: SetRowData[] = Array.from({ length: exercise.sets }, (_, i) => {
     const log = exerciseLogs.find((l) => l.setIndex === i);
-    if (log) return { index: i, status: 'done', statusLabel: 'Feita', detail: `${formatKg(log.weightKg)} × ${log.reps}` };
+    if (log) return { index: i, status: 'done', statusLabel: 'Feita', detail: `${weight.format(log.weightKg)} × ${log.reps}` };
     if (i === pos.setIndex)
       return {
         index: i,
         status: 'current',
         statusLabel: resting ? 'Próxima' : 'Agora',
-        detail: `${formatKg(draft.weightKg)} × ${draft.reps}`,
+        detail: `${weight.format(draft.weightKg)} × ${draft.reps}`,
       };
-    return { index: i, status: 'pending', statusLabel: 'Pendente', detail: `${formatKg(draft.weightKg)} × ${draft.reps}` };
+    return { index: i, status: 'pending', statusLabel: 'Pendente', detail: `${weight.format(draft.weightKg)} × ${draft.reps}` };
   });
 
   const register = () => {
@@ -118,7 +120,7 @@ export default function TreinoRegistrando() {
           </AppText>
           <AppText variant="small" color={colors.text.secondary}>
             {exercise.sets} séries × {exercise.reps}
-            {exercise.lastWeightKg != null && ` · última vez ${formatKg(exercise.lastWeightKg)}`}
+            {exercise.lastWeightKg != null && ` · última vez ${weight.format(exercise.lastWeightKg)}`}
           </AppText>
         </View>
 
@@ -138,7 +140,7 @@ export default function TreinoRegistrando() {
                   variant="label"
                   tabular
                   color={vsLast > 0 ? colors.accent.default : colors.text.onInverse}>
-                  {formatKg(Math.abs(vsLast))}
+                  {weight.format(Math.abs(vsLast))}
                 </AppText>
                 <AppText variant="small" color={colors.text.onInverseSecondary}>
                   vs. última
@@ -149,10 +151,10 @@ export default function TreinoRegistrando() {
           <View style={styles.steppers}>
             <Stepper
               label="Carga"
-              value={formatDecimal(draft.weightKg)}
-              unit="kg"
-              onDecrease={() => adjustWeight(-1)}
-              onIncrease={() => adjustWeight(1)}
+              value={weight.number(draft.weightKg)}
+              unit={weight.unit}
+              onDecrease={() => adjustWeight(-1, weight.stepKg)}
+              onIncrease={() => adjustWeight(1, weight.stepKg)}
             />
             <Stepper
               label="Repetições"

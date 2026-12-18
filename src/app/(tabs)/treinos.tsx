@@ -8,9 +8,10 @@ import { ButtonPrimary } from '@/components/ButtonPrimary';
 import { IconButton } from '@/components/IconButton';
 import { PressableScale } from '@/components/PressableScale';
 import { WorkoutPlanCard } from '@/components/WorkoutPlanCard';
-import { formatKg, formatLastDone, plural } from '@/lib/format';
-import { mockHome } from '@/lib/mockHome';
+import { formatLastDone, plural } from '@/lib/format';
+import { useWeight } from '@/lib/weight';
 import { rotationAfter, usePlansStore } from '@/stores/plansStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useWorkoutStore } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
 
@@ -18,6 +19,8 @@ import { colors, radius, space } from '@/theme';
 const TAB_BAR_CLEARANCE = 64 + 16 + 60;
 
 export default function Treinos() {
+  const weight = useWeight();
+  const weeklyGoal = useSettingsStore((s) => s.weeklyWorkoutGoal);
   const insets = useSafeAreaInsets();
   const plans = usePlansStore((s) => s.plans);
   const createPlan = usePlansStore((s) => s.createPlan);
@@ -47,7 +50,7 @@ export default function Treinos() {
       <View style={styles.header}>
         <View style={styles.title}>
           <AppText variant="small" color={colors.text.secondary}>
-            {plural(plans.length, 'ficha', 'fichas')} · {mockHome.goals.weeklyWorkouts}× por semana
+            {plural(plans.length, 'ficha', 'fichas')} · {weeklyGoal}× por semana
           </AppText>
           <AppText variant="h1">Treinos</AppText>
         </View>
@@ -84,7 +87,7 @@ export default function Treinos() {
                 </AppText>
                 <AppText variant="small" color={colors.text.onInverseSecondary} tabular>
                   {e.sets} × {e.reps}
-                  {e.weightKg > 0 ? ` · ${formatKg(e.weightKg)}` : ''}
+                  {e.weightKg > 0 ? ` · ${weight.format(e.weightKg)}` : ''}
                 </AppText>
               </View>
             ))}

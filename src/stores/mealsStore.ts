@@ -47,15 +47,16 @@ function seedMeals(): Meal[] {
     meal(0, 16, 0, 'Lanche da tarde', null, null),
     meal(0, 20, 0, 'Jantar', null, null),
   ];
-  // Segunda-feira desta semana até ontem.
-  const daysSinceMonday = (new Date().getDay() + 6) % 7;
-  for (let d = -daysSinceMonday; d < 0; d++) {
+  // Duas semanas para trás: dá a semana de Refeições e os 7 dias da meta de proteína.
+  // Em 2 de cada 3 dias entra um whey à noite e a meta de 180 g é batida.
+  for (let d = -14; d < 0; d++) {
     meals.push(
       meal(d, 8, 0, 'Café da manhã', 480, 32),
       meal(d, 12, 30, 'Arroz, feijão e frango', 640, 45),
       meal(d, 16, 10, 'Whey + banana', 260, 32),
       meal(d, 20, 15, 'Jantar', 720, 48),
     );
+    if (Math.abs(d) % 3 !== 0) meals.push(meal(d, 22, 0, 'Whey', 120, 24));
   }
   return meals;
 }
@@ -65,6 +66,19 @@ type MealsState = {
   frequent: FrequentMeal[];
   /** Registra uma frequente com 1 toque no dia escolhido, no horário atual. */
   addFrequent: (frequentId: string, day: Date) => void;
+  /**
+   * Salva a refeição da folha "Nova refeição". Com `pendingId`, registra a refeição prevista
+   * em vez de criar outra. `frequentId`: veio de uma frequente (conta o uso).
+   */
+  saveMeal: (input: {
+    name: string;
+    eatenAt: number;
+    kcal: number;
+    proteinG: number;
+    pendingId?: string;
+    frequentId?: string;
+    saveAsFrequent?: boolean;
+  }) => void;
 };
 
 export const useMealsStore = create<MealsState>((set, get) => ({
@@ -88,7 +102,36 @@ export const useMealsStore = create<MealsState>((set, get) => ({
       frequent: frequent.map((x) => (x.id === f.id ? { ...x, useCount: x.useCount + 1 } : x)),
     });
   },
+
+  saveMeal: ({ name, eatenAt, kcal, proteinG, pendingId, frequentId, saveAsFrequent }) => {
+    const { meals, frequent } = get();
+    const pending = pendingId ? meals.find((m) => m.id === pendingId && m.kcal == null) : undefined;
+    const nextMeals = pending
+      ? meals.map((m) => (m.id === pending.id ? { ...m, name, eatenAt, kcal, proteinG } : m))
+      : [...meals, { id: `m${nextId++}`, name, eatenAt, kcal, proteinG }];
+
+    let nextFrequent = frequent.map((f) => (f.id === frequentId ? { ...f, useCount: f.useCount + 1 } : f));
+    const alreadyFrequent = frequent.some((f) => f.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'));
+    if (saveAsFrequent && !frequentId && !alreadyFrequent) {
+      nextFrequent = [...nextFrequent, { id: `f${nextId++}`, name, kcal, proteinG, useCount: 1 }];
+    }
+    set({ meals: nextMeals, frequent: nextFrequent });
+  },
 }));
+
+/** Frequentes da mais usada para a menos usada. */
+export function byUse(frequent: FrequentMeal[]) {
+  return [...frequent].sort((a, b) => b.useCount - a.useCount);
+}
+
+/**
+ * Refeição prevista a registrar agora: a primeira pendente que já passou do horário,
+ * senão a próxima prevista do dia.
+ */
+export function pendingMeal(meals: Meal[], now: number) {
+  const pending = mealsOfDay(meals, new Date(now)).filter((m) => m.kcal == null);
+  return pending.find((m) => m.eatenAt <= now) ?? pending[0] ?? null;
+}
 
 export function isSameDay(a: Date | number, b: Date | number) {
   const x = new Date(a);

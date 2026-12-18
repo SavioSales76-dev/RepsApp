@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import { lastAndBest } from '@/lib/mockData';
+
 import { usePlansStore, type WorkoutPlan } from './plansStore';
 
 /**
@@ -42,7 +44,8 @@ type WorkoutState = {
   /** Horário em que o descanso termina (nunca uma contagem regressiva). */
   restEndsAt: number | null;
   draft: Draft;
-  adjustWeight: (deltaKg: number) => void;
+  /** `stepKg`: passo na unidade de exibição (2,5 kg ou 5 lb convertidos para kg). */
+  adjustWeight: (direction: number, stepKg?: number) => void;
   adjustReps: (delta: number) => void;
   logSet: () => 'rest' | 'finished';
   skipRest: () => void;
@@ -52,19 +55,11 @@ type WorkoutState = {
 
 const WEIGHT_STEP_KG = 2.5;
 
-/** Histórico de cargas (última vez e recorde) por exercício do catálogo. Sai com o banco. */
-const history: Record<string, { last: number; best: number }> = {
-  'supino-reto': { last: 60, best: 60 },
-  'crucifixo-inclinado': { last: 16, best: 18 },
-  'triceps-corda': { last: 25, best: 27.5 },
-  'triceps-testa': { last: 17.5, best: 22.5 },
-};
-
 function sessionExercises(plan: WorkoutPlan): WorkoutExercise[] {
   return plan.exercises.map((e) => ({
     ...e,
-    lastWeightKg: history[e.id]?.last ?? null,
-    bestWeightKg: history[e.id]?.best ?? null,
+    lastWeightKg: lastAndBest(e.id).last,
+    bestWeightKg: lastAndBest(e.id).best,
   }));
 }
 
@@ -112,8 +107,8 @@ export function currentPosition(exs: WorkoutExercise[], logs: SetLog[]): Positio
 export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   ...initialState(),
 
-  adjustWeight: (delta) =>
-    set((s) => ({ draft: { ...s.draft, weightKg: Math.max(0, s.draft.weightKg + delta * WEIGHT_STEP_KG) } })),
+  adjustWeight: (direction, stepKg = WEIGHT_STEP_KG) =>
+    set((s) => ({ draft: { ...s.draft, weightKg: Math.max(0, s.draft.weightKg + direction * stepKg) } })),
 
   adjustReps: (delta) => set((s) => ({ draft: { ...s.draft, reps: Math.max(1, s.draft.reps + delta) } })),
 

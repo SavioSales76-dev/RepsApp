@@ -13,7 +13,8 @@ import { IconButton } from '@/components/IconButton';
 import { PressableScale } from '@/components/PressableScale';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { SortableList } from '@/components/SortableList';
-import { formatKg, formatRest, formatWeekdays, plural } from '@/lib/format';
+import { formatRest, formatWeekdays, plural } from '@/lib/format';
+import { useWeight } from '@/lib/weight';
 import { estimateMinutes, usePlansStore } from '@/stores/plansStore';
 import { useWorkoutStore } from '@/stores/workoutStore';
 import { colors, radius, space } from '@/theme';
@@ -22,6 +23,7 @@ import { colors, radius, space } from '@/theme';
 const BOTTOM_CLEARANCE = 56 + 16 + 40;
 
 export default function Ficha() {
+  const weight = useWeight();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const plan = usePlansStore((s) => s.plans.find((p) => p.id === id));
@@ -114,7 +116,7 @@ export default function Ficha() {
                 nome={e.name}
                 detalhe={[
                   `${e.sets} × ${e.reps}`,
-                  ...(e.weightKg > 0 ? [formatKg(e.weightKg)] : []),
+                  ...(e.weightKg > 0 ? [weight.format(e.weightKg)] : []),
                   `descanso ${formatRest(e.restSeconds)}`,
                 ].join(' · ')}
               />

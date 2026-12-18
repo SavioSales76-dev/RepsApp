@@ -10,7 +10,8 @@ import { AppText } from '@/components/AppText';
 import { ButtonPrimary } from '@/components/ButtonPrimary';
 import { IconButton } from '@/components/IconButton';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
-import { formatDayShort, formatInteger, formatKg, formatKgDelta, formatMinutes } from '@/lib/format';
+import { formatDayShort, formatInteger, formatMinutes } from '@/lib/format';
+import { useWeight } from '@/lib/weight';
 import { sessionSummary, useWorkoutStore } from '@/stores/workoutStore';
 import { colors, motion, radius, space } from '@/theme';
 
@@ -35,6 +36,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export default function TreinoConcluido() {
+  const weight = useWeight();
   const insets = useSafeAreaInsets();
   const state = useWorkoutStore();
   const summary = sessionSummary(state);
@@ -86,7 +88,7 @@ export default function TreinoConcluido() {
           <View
             style={styles.record}
             accessible
-            accessibilityLabel={`Novo recorde: ${summary.record.exercise}, ${formatKg(summary.record.weightKg)}, ${formatKgDelta(summary.record.deltaKg)}`}>
+            accessibilityLabel={`Novo recorde: ${summary.record.exercise}, ${weight.format(summary.record.weightKg)}, ${weight.delta(summary.record.deltaKg)}`}>
             <View style={styles.trophy}>
               <Trophy size={22} strokeWidth={2} color={colors.text.onAccent} />
             </View>
@@ -95,11 +97,11 @@ export default function TreinoConcluido() {
                 Novo recorde
               </AppText>
               <AppText variant="h3" color={colors.text.onInverse} numberOfLines={1}>
-                {summary.record.exercise} · {formatKg(summary.record.weightKg)}
+                {summary.record.exercise} · {weight.format(summary.record.weightKg)}
               </AppText>
             </View>
             <AppText variant="label" color={colors.accent.default} tabular>
-              {formatKgDelta(summary.record.deltaKg)}
+              {weight.delta(summary.record.deltaKg)}
             </AppText>
           </View>
         )}
